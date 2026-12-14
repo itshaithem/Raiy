@@ -1,0 +1,11 @@
+<!-- @dsCard group="Controls" height=200 subtitle="Click a switch" -->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>body{margin:0;background:var(--surface-panel)} .list{display:grid;gap:8px;padding:20px;max-width:420px}</style>
+<div class="ry list" id="v">
+  <div class="ry-valve"><div class="ry-valve__info"><div class="ry-valve__name">Zone 1 · Line A</div><div class="ry-valve__meta"><span class="ry-valve__flow">12.4 L/min</span> · 1,840 L today</div></div><button class="ry-switch" role="switch" aria-checked="true" aria-label="Zone 1 valve"></button></div>
+  <div class="ry-valve"><div class="ry-valve__info"><div class="ry-valve__name">Zone 2 · Line B</div><div class="ry-valve__meta"><span class="ry-valve__flow">0.0 L/min</span> · 920 L today</div></div><button class="ry-switch" role="switch" aria-checked="false" aria-label="Zone 2 valve"></button></div>
+  <div class="ry-valve"><div class="ry-valve__info"><div class="ry-valve__name">Zone 3 · Line C</div><div class="ry-valve__meta"><span class="ry-valve__flow">0.0 L/min</span> · 1,310 L today</div></div><button class="ry-switch" role="switch" aria-checked="false" aria-label="Zone 3 valve"></button></div>
+</div>
+<script>
+document.querySelectorAll('#v .ry-switch').forEach(function(b){b.addEventListener('click',function(){var on=b.getAttribute('aria-checked')!=='true';b.setAttribute('aria-checked',on);var f=b.parentNode.querySelector('.ry-valve__flow');f.textContent=on?'12.4 L/min':'0.0 L/min';});});
+</script>

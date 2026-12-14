@@ -1,0 +1,8 @@
+<!-- @dsCard group="Data" height=200 subtitle="Flow and water EC" -->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>body{margin:0;background:var(--surface-panel)} .g{display:flex;gap:40px;padding:20px 28px}</style>
+<div class="ry g">
+  <div class="ry-gauge"><svg width="160" height="90" viewBox="0 0 160 90"><path class="ry-gauge__track" d="M14 82 A66 66 0 0 1 146 82" fill="none" stroke-width="10" stroke-linecap="round"/><path class="ry-gauge__fill" d="M14 82 A66 66 0 0 1 146 82" fill="none" stroke-width="10" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" data-v="62"/></svg><div class="ry-gauge__value">38.2</div><div class="ry-eyebrow">Main flow · L/min</div></div>
+  <div class="ry-gauge ry-gauge--stressed"><svg width="160" height="90" viewBox="0 0 160 90"><path class="ry-gauge__track" d="M14 82 A66 66 0 0 1 146 82" fill="none" stroke-width="10" stroke-linecap="round"/><path class="ry-gauge__fill" d="M14 82 A66 66 0 0 1 146 82" fill="none" stroke-width="10" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" data-v="71"/></svg><div class="ry-gauge__value">4.6</div><div class="ry-eyebrow">Water EC · dS/m</div></div>
+</div>
+<script>requestAnimationFrame(function(){requestAnimationFrame(function(){document.querySelectorAll('[data-v]').forEach(function(p){p.style.strokeDashoffset=100-p.dataset.v;});});});</script>

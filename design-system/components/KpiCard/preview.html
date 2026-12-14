@@ -1,0 +1,11 @@
+<!-- @dsCard group="Data" height=200 subtitle="Count-up on mount" -->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>body{margin:0;background:var(--surface-page)} .g{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;padding:20px}</style>
+<div class="ry g">
+  <div class="ry-kpi"><div class="ry-eyebrow">Water saved this week</div><div class="ry-kpi__value ry-kpi__value--gold" data-to="31" data-s="%">0%</div><div class="ry-kpi__delta">vs. manual schedule</div></div>
+  <div class="ry-kpi"><div class="ry-eyebrow">Litres saved</div><div class="ry-kpi__value ry-kpi__value--water" data-to="48600" data-s="">0</div><div class="ry-kpi__delta">≈ 118 L per palm</div></div>
+  <div class="ry-kpi"><div class="ry-eyebrow">Root-zone salinity</div><div class="ry-kpi__value" data-to="4" data-s="%" data-p="↓ ">0%</div><div class="ry-kpi__delta">Stable</div></div>
+</div>
+<script>
+document.querySelectorAll('[data-to]').forEach(function(el){var to=+el.dataset.to,s=el.dataset.s,p=el.dataset.p||'',t0=performance.now();function f(t){var k=Math.min(1,(t-t0)/1200),e=1-Math.pow(1-k,3);el.textContent=p+Math.round(to*e).toLocaleString('en-US')+s;if(k<1)requestAnimationFrame(f);}requestAnimationFrame(f);});
+</script>

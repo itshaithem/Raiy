@@ -1,0 +1,37 @@
+<!-- @dsCard height=288 -->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@700&family=Manrope:wght@500;800&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0}
+  .cv{position:relative;width:960px;height:288px;background:var(--surface-page);overflow:hidden;font-family:var(--font-sans)}
+  .cv svg{position:absolute;left:0;top:0}
+  .green{fill:var(--frond-deep)} .gold{fill:var(--khalas-gold)} .water{fill:var(--oasis-water)} .fresh{fill:var(--frond-fresh)} .amber{fill:var(--date-amber)}
+  .eye{fill:none;stroke:var(--khalas-gold);stroke-width:1.5}
+  .zig{fill:none;stroke:var(--frond-deep);stroke-width:2}
+  .md{rx:var(--radius-lg)} .sm{rx:var(--radius-md)}
+  .txt{position:absolute;left:48px;bottom:40px;max-width:440px}
+  .nm{margin:0;font-size:120px;line-height:.92;font-weight:800;letter-spacing:-.03em;color:var(--text-primary)}
+  .tg{margin:16px 0 0;font-size:14px;line-height:20px;color:var(--text-secondary)}
+  .ar{font-family:var(--font-arabic);font-weight:700}
+</style>
+<div class="cv">
+  <svg width="960" height="288" viewBox="0 0 960 288">
+    <!-- blocks: frond-deep slab 192x320 (bleeds top), khalas-gold 160x128, oasis-water pill 192x64 (rx 32), frond-fresh 96x96, date-amber 64x64; radius-lg / radius-md corners
+         arrangement: one tall green slab (the palm) with satellites stepping down-right like terraced basins, gold bleeding off the right edge
+         pattern: literal motif — the Al Sadu diamond eye, the system's own texture (README: Sadu weave as light texture), as gold outlines on the slab, plus one zig-zag band cut into the gold block
+         scales: gaps space-4 (16) and space-5 (24); diamond pitch space-7 (48); radii radius-lg, radius-md, pill = half of 64 -->
+    <rect class="green md" x="512" y="-32" width="192" height="320"/>
+    <path class="eye" d="M608 40 L632 64 L608 88 L584 64 Z"/><path class="eye" d="M608 52 L620 64 L608 76 L596 64 Z"/>
+    <path class="eye" d="M608 112 L632 136 L608 160 L584 136 Z"/><path class="eye" d="M608 124 L620 136 L608 148 L596 136 Z"/>
+    <path class="eye" d="M608 184 L632 208 L608 232 L584 208 Z"/><path class="eye" d="M608 196 L620 208 L608 220 L596 208 Z"/>
+    <rect class="gold md" x="720" y="-24" width="264" height="152"/>
+    <path class="zig" d="M736 96 L760 72 L784 96 L808 72 L832 96 L856 72 L880 96 L904 72 L928 96 L952 72"/>
+    <rect class="water" x="720" y="144" width="192" height="64" rx="32"/>
+    <rect class="fresh sm" x="720" y="224" width="96" height="96"/>
+    <rect class="amber sm" x="832" y="224" width="64" height="64"/>
+  </svg>
+  <div class="txt">
+    <h1 class="nm">Raiy</h1>
+    <p class="tg">Every drop, every palm. · <span class="ar">كل قطرة، لكل نخلة</span></p>
+  </div>
+</div>
+<script></script>
