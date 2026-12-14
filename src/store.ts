@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { DATA, source, type LiveSnapshot, type SourceStatus } from './data';
 import { T, type Key, type Lang } from './i18n';
 import { bus } from './lib/bus';
+import { layoutPalms } from './lib/layout';
 
 export type Screen = 'landing' | 'detect' | 'twin' | 'control' | 'insights';
 export const SCREENS: Screen[] = ['landing', 'detect', 'twin', 'control', 'insights'];
@@ -43,9 +44,11 @@ export interface AppState {
   toast: boolean;
   sourceStatus: SourceStatus;
   live: LiveFarm;
+  /** palms found by the satellite scan; the 3D twin is laid out with this many */
+  palmCount: number;
 }
 
-const initial = (): Omit<AppState, 'lang' | 'screen' | 'prevScreen' | 'sourceStatus'> => ({
+const initial = (): Omit<AppState, 'lang' | 'screen' | 'prevScreen' | 'sourceStatus' | 'palmCount'> => ({
   valves: closedValves(),
   smart: false,
   flush: false,
@@ -71,6 +74,7 @@ export const useApp = create<AppState>(() => ({
   prevScreen: 'landing',
   lang: 'en',
   sourceStatus: 'demo',
+  palmCount: DATA.farm.palms,
   ...initial(),
 }));
 
@@ -126,6 +130,14 @@ export function toggleEdit() {
   set({ editing, flushStart: editing ? 2.5 : 2 });
 }
 
+/** Called when the satellite scan finishes: the twin is rebuilt with the detected palms. */
+export function setPalmCount(n: number) {
+  const st = get();
+  if (n === st.palmCount || n <= 0) return;
+  layoutPalms(n);
+  set({ palmCount: n, selPalm: null, ...(st.built ? { buildId: st.buildId + 1 } : {}) });
+}
+
 export function setNight(n: boolean) {
   set({ night: n });
 }
@@ -147,8 +159,8 @@ export function triggerLeak() {
 }
 
 export function resetAll() {
-  const { lang, screen, prevScreen, sourceStatus, buildId } = get();
-  set({ ...initial(), lang, screen, prevScreen, sourceStatus, buildId });
+  const { lang, screen, prevScreen, sourceStatus, buildId, palmCount } = get();
+  set({ ...initial(), lang, screen, prevScreen, sourceStatus, buildId, palmCount });
 }
 
 /* ---------------- live water accounting ---------------- */

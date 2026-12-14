@@ -39,11 +39,11 @@ export async function playDemo() {
     go('detect');
     caption(2);
     await w(1500);
-    bus.scan?.();
-    await w(5200);
+    bus.scan?.(); // waits for the zoom from space to land, then scans
+    await w(8300);
     caption(3);
     bus.setNdvi?.(true);
-    await w(3800);
+    await w(3200);
     caption(4);
     go('twin');
     await w(5600);
@@ -57,7 +57,7 @@ export async function playDemo() {
     setValve(2, true);
     await w(1200);
     flyTo([PX - 10, 26, lineZ(1) - 34], [-10, 0, lineZ(1)], 2200);
-    await w(6500);
+    await w(5500);
     caption(6);
     setSmart(true);
     flyTo([-56, 52, lineZ(4.5) + 80], [-6, 0, lineZ(4.5)], 1600);
@@ -73,7 +73,7 @@ export async function playDemo() {
     caption(9);
     useApp.setState({ toast: false });
     go('insights');
-    await w(8500);
+    await w(7000);
     caption(10);
     await w(3500);
     stopDemo();

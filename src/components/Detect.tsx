@@ -1,21 +1,84 @@
 import { useEffect, useRef, useState } from 'react';
-import { DATA, SATELLITE, STC } from '../data';
-import { BX, BZ, EX, lineZ, PALMS, PX, PZ } from '../lib/layout';
-import { clamp, reducedMotion } from '../lib/util';
+import { DATA, PLACES, SATELLITE, STC } from '../data';
+import { clamp, easeInOutCubic, reducedMotion } from '../lib/util';
+import { detectPalms, type Detection } from '../lib/palmDetect';
 import { bus } from '../lib/bus';
-import { go, useApp, useT } from '../store';
+import { go, setPalmCount, useApp, useT } from '../store';
 import { stopDemo } from '../demo';
 
-/* The real satellite image (Esri World Imagery) loads once; until then (or if it fails) the
-   prototype's drawn desert is used. */
-const sat = new Image();
-let satReady = false;
-const satListeners = new Set<() => void>();
-sat.onload = () => {
-  satReady = true;
-  satListeners.forEach(f => f());
+/* ------------------------------------------------------------------
+   Real imagery: one Esri image per zoom level, all centred on the farm.
+   Finer levels get a feathered edge so they blend into the coarser ones.
+   ------------------------------------------------------------------ */
+const SZ = SATELLITE.size;
+const mppAt = (z: number) => SATELLITE.metresPerPixel18 * 2 ** (18 - z);
+interface Level {
+  z: number;
+  img: HTMLImageElement;
+  ready: boolean;
+  soft: HTMLCanvasElement | null;
+}
+const LEVELS: Level[] = SATELLITE.levels.map(z => {
+  const img = new Image();
+  const L: Level = { z, img, ready: false, soft: null };
+  img.onload = () => {
+    const c = document.createElement('canvas');
+    c.width = c.height = SZ;
+    const g = c.getContext('2d')!;
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = 'destination-in';
+    const gr = g.createRadialGradient(SZ / 2, SZ / 2, SZ * 0.3, SZ / 2, SZ / 2, SZ * 0.5);
+    gr.addColorStop(0, 'rgba(0,0,0,1)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, SZ, SZ);
+    L.soft = c;
+    L.ready = true;
+    if (z === 18) runDetection(img);
+    notify();
+  };
+  img.src = SATELLITE.src(z);
+  return L;
+});
+
+/* Palm detection runs once, on the real zoom-18 image, as soon as it loads. */
+let detection: Detection | null = null;
+function runDetection(img: HTMLImageElement) {
+  try {
+    detection = detectPalms(img, { mpp: SATELLITE.metresPerPixel18, searchHalf: [110, 90] });
+    console.info(`[Raiy] ${detection.palms.length} palms detected on ${detection.areaHa.toFixed(2)} ha in ${detection.ms.toFixed(0)} ms`);
+  } catch (e) {
+    console.error('[Raiy] palm detection failed', e);
+  }
+}
+const listeners = new Set<() => void>();
+const notify = () => listeners.forEach(f => f());
+
+/* Web Mercator offset (metres, x east / y south) of a place from the farm. */
+function placeMetres(lat: number, lon: number): [number, number] {
+  const k = 2 ** 18 * 256;
+  const X = (lo: number) => ((lo + 180) / 360) * k;
+  const Y = (la: number) => {
+    const r = (la * Math.PI) / 180;
+    return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * k;
+  };
+  const [cla, clo] = SATELLITE.center;
+  return [(X(lon) - X(clo)) * SATELLITE.metresPerPixel18, (Y(lat) - Y(cla)) * SATELLITE.metresPerPixel18];
+}
+const PM = Object.fromEntries(Object.entries(PLACES).map(([k, p]) => [k, placeMetres(p.lat, p.lon)])) as Record<keyof typeof PLACES, [number, number]>;
+
+/* Smooth visibility window on a log scale of metres-per-pixel. */
+const win = (m: number, lo: number, hi: number) => {
+  const l = Math.log(m), a = Math.log(lo), b = Math.log(hi), f = 0.35;
+  return clamp((l - a) / f, 0, 1) * clamp((b - l) / f, 0, 1);
 };
-sat.src = SATELLITE.src;
+const hash = (i: number) => {
+  const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+const ZOOM_MS = 4400;
+const SCAN_MS = 5200;
 
 export function Detect() {
   const t = useT();
@@ -27,122 +90,76 @@ export function Detect() {
   const [scanning, setScanning] = useState(false);
   const [done, setDone] = useState(false);
   const [ndviOn, setNdviOn] = useState(false);
-  const [satOk, setSatOk] = useState(satReady);
-  const wrapRef = useRef<HTMLDivElement>(null);
   const cvRef = useRef<HTMLCanvasElement>(null);
   const counters = useRef<Record<string, HTMLElement | null>>({});
-  const api = useRef<{ enter(): void; scan(): void; ndvi(on: boolean): void; reset(): void } | null>(null);
+  const api = useRef<{ enter(zoom: boolean): void; scan(): void; ndvi(on: boolean): void; reset(): void } | null>(null);
 
   useEffect(() => setQ(t('q')), [lang]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const f = () => setSatOk(true);
-    if (satReady) f();
-    satListeners.add(f);
-    return () => {
-      satListeners.delete(f);
-    };
-  }, []);
-
-  useEffect(() => {
     const cv = cvRef.current!, cx = cv.getContext('2d')!;
-    let W = 0, H = 0, dpr = 1, raf = 0, scanT: number | null = null, isDone = false, ndvi = 0, ndviT = 0;
-    let bg: HTMLCanvasElement | null = null, ndviC: HTMLCanvasElement | null = null, bgSat = false;
     const rm = reducedMotion();
-    const sc = () => Math.min(W * 0.0041, H * 0.0064);
-    const rs = () => {
-      dpr = Math.min(devicePixelRatio, 2);
-      W = cv.width = cv.clientWidth * dpr;
-      H = cv.height = cv.clientHeight * dpr;
-      bg = null;
-      ndviC = null;
+    let W = 0, H = 0, dpr = 1, raf = 0;
+    let zoomT: number | null = null; // zoom from space running since…
+    let scanT: number | null = null;
+    let pendingScan = false;
+    let isDone = false, ndvi = 0, ndviT = 0;
+    let bg: HTMLCanvasElement | null = null, bgKey = '', shade: HTMLCanvasElement | null = null, ndviC: HTMLCanvasElement | null = null;
+
+    const box = () => detection?.box ?? { x0: -105, y0: -80, x1: 105, y1: 80 };
+    const bw = () => box().x1 - box().x0, bh = () => box().y1 - box().y0;
+    const mid = (): [number, number] => [(box().x0 + box().x1) / 2, (box().y0 + box().y1) / 2];
+    /* the farm fits the free area right of the panel (valves sit on its west edge) */
+    const pads = () => (innerWidth > 900 ? [400 * dpr, 48 * dpr] : [24 * dpr, 24 * dpr]);
+    /** device px per metre in the final farm view */
+    const sc = () => {
+      const [l, r] = pads();
+      return Math.min((0.9 * (W - l - r)) / bw(), (0.6 * H) / bh());
     };
-    const C = () => [W * (innerWidth > 900 ? 0.6 : 0.5), H * 0.56];
-    const toS = (x: number, z: number) => {
-      const [ox, oy] = C(), s = sc();
-      return [ox + x * s, oy + z * s];
+    const C = () => {
+      const [l, r] = pads();
+      return [l + (W - l - r) / 2, H * 0.56];
     };
+    /** metres → screen at a given metres-per-pixel */
+    const toV = (x: number, y: number, mpp: number) => {
+      const [ox, oy] = C(), [mx, my] = mid();
+      return [ox + (x - mx) / mpp, oy + (y - my) / mpp];
+    };
+    const toS = (x: number, y: number) => toV(x, y, 1 / sc());
+    const lineY = (l: number) => box().y0 + (l - 0.5) * (bh() / 6);
+    const lineOf = (y: number) => clamp(Math.floor((y - box().y0) / (bh() / 6)) + 1, 1, 6);
     const setC = (k: string, v: string | number) => {
       const el = counters.current[k];
       if (el) el.textContent = String(v);
     };
 
-    function makeBg() {
-      bg = document.createElement('canvas');
-      bg.width = W;
-      bg.height = H;
-      const g = bg.getContext('2d')!;
-      g.fillStyle = '#8f7350';
+    const rs = () => {
+      dpr = Math.min(devicePixelRatio, 2);
+      W = cv.width = cv.clientWidth * dpr;
+      H = cv.height = cv.clientHeight * dpr;
+      bg = shade = ndviC = null;
+    };
+
+    /* real imagery at any scale: coarsest covering level, then finer ones feathered on top */
+    function drawImagery(g: CanvasRenderingContext2D, mpp: number) {
+      g.fillStyle = '#0f1a24';
       g.fillRect(0, 0, W, H);
-      let sd = 3;
-      const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
-      const s = sc();
-      bgSat = satReady;
-      if (satReady) {
-        // 1 farm unit = 1 metre. Centre the image's farm pixel on the farm overlay.
-        const k = SATELLITE.metresPerPixel * s;
-        const [ox, oy] = C();
-        g.drawImage(sat, ox - SATELLITE.center[0] * k, oy - SATELLITE.center[1] * k, SATELLITE.size * k, SATELLITE.size * k);
-      } else {
-        for (let i = 0; i < 46; i++) {
-          const y = r() * H, a = r() * 0.12 + 0.04;
-          g.strokeStyle = `rgba(${r() > 0.5 ? '214,180,128' : '92,70,44'},${a})`;
-          g.lineWidth = (r() * 40 + 10) * dpr;
-          g.beginPath();
-          g.moveTo(-50, y);
-          for (let x = 0; x <= W + 100; x += 60 * dpr) g.lineTo(x, y + Math.sin(x / (180 * dpr) + i) * 30 * dpr);
-          g.stroke();
-        }
-        const im = g.getImageData(0, 0, W, H), d = im.data;
-        for (let i = 0; i < d.length; i += 4) {
-          const n = (r() - 0.5) * 26;
-          d[i] += n;
-          d[i + 1] += n;
-          d[i + 2] += n;
-        }
-        g.putImageData(im, 0, 0);
-        // road
-        g.strokeStyle = 'rgba(60,55,50,.8)';
-        g.lineWidth = 7 * dpr;
-        g.beginPath();
-        g.moveTo(0, H * 0.18);
-        g.bezierCurveTo(W * 0.4, H * 0.12, W * 0.6, H * 0.26, W, H * 0.2);
-        g.stroke();
-        // neighbour farms
-        const nb = [[-250, -110, 90, 56], [190, -125, 100, 50], [-240, 100, 80, 60], [200, 95, 110, 56], [-50, -150, 70, 30], [15, 140, 90, 36]];
-        for (const [fx, fz, fw, fh] of nb) {
-          const [px, py] = toS(fx, fz);
-          g.fillStyle = 'rgba(70,52,34,.55)';
-          g.fillRect(px - (fw * s) / 2, py - (fh * s) / 2, fw * s, fh * s);
-          for (let yy = -fh / 2 + 3; yy < fh / 2 - 2; yy += 3.6)
-            for (let xx = -fw / 2 + 3; xx < fw / 2 - 2; xx += 3.4) {
-              g.fillStyle = `rgba(${(40 + r() * 30) | 0},${(70 + r() * 40) | 0},${36},.9)`;
-              g.beginPath();
-              g.arc(px + xx * s, py + yy * s, 1.05 * s, 0, 7);
-              g.fill();
-            }
-        }
-        // our farm soil + palms
-        const [a, b] = toS(-BX + 1, -BZ + 1), [c2, d2] = toS(BX - 1, BZ - 1);
-        g.fillStyle = 'rgba(74,55,36,.75)';
-        g.fillRect(a, b, c2 - a, d2 - b);
-        for (const p of PALMS) {
-          const [px, py] = toS(p.x, p.z);
-          g.fillStyle = 'rgba(0,0,0,.35)';
-          g.beginPath();
-          g.arc(px + 0.5 * s, py + 0.6 * s, 1.15 * s, 0, 7);
-          g.fill();
-          g.fillStyle = `rgb(${(38 + r() * 24) | 0},${(74 + r() * 30) | 0},${(34 + r() * 14) | 0})`;
-          g.beginPath();
-          g.arc(px, py, 1.1 * s, 0, 7);
-          g.fill();
-        }
-        // pump house
-        const [hx, hy] = toS(PX - 7, PZ);
-        g.fillStyle = '#d9ccb0';
-        g.fillRect(hx - 2.2 * s, hy - 1.8 * s, 4.4 * s, 3.6 * s);
+      const [ix, iy] = toV(0, 0, mpp); // image centre on screen
+      const need = Math.max(Math.hypot(ix, iy), Math.hypot(W - ix, iy), Math.hypot(ix, H - iy), Math.hypot(W - ix, H - iy));
+      let base = LEVELS[0];
+      for (const L of LEVELS) if (L.ready && (SZ / 2) * (mppAt(L.z) / mpp) >= need) base = L;
+      for (const L of LEVELS) {
+        if (L.z < base.z || !L.ready) continue;
+        const size = SZ * (mppAt(L.z) / mpp);
+        if (L !== base && size < 48) break;
+        g.drawImage(L === base ? L.img : L.soft!, ix - size / 2, iy - size / 2, size, size);
       }
-      // darken to night UI
+    }
+    function makeShade() {
+      shade = document.createElement('canvas');
+      shade.width = W;
+      shade.height = H;
+      const g = shade.getContext('2d')!;
       g.fillStyle = 'rgba(20,17,13,.32)';
       g.fillRect(0, 0, W, H);
       const v = g.createRadialGradient(W * 0.6, H * 0.55, Math.min(W, H) * 0.2, W * 0.6, H * 0.55, Math.max(W, H) * 0.75);
@@ -151,7 +168,18 @@ export function Detect() {
       g.fillStyle = v;
       g.fillRect(0, 0, W, H);
     }
+    const readyKey = () => LEVELS.map(l => +l.ready).join('') + (detection ? 'd' : '');
+    function makeBg() {
+      bg = document.createElement('canvas');
+      bg.width = W;
+      bg.height = H;
+      const g = bg.getContext('2d')!;
+      drawImagery(g, 1 / sc());
+      g.drawImage(shade!, 0, 0);
+      bgKey = readyKey();
+    }
 
+    /* health layer from the detected crowns: zone by irrigation line, weak crowns read as stressed */
     function makeNdvi() {
       ndviC = document.createElement('canvas');
       ndviC.width = W;
@@ -159,57 +187,207 @@ export function Detect() {
       const g = ndviC.getContext('2d')!;
       const s = sc();
       g.filter = `blur(${5 * dpr}px)`;
-      for (const p of PALMS) {
-        const z = DATA.zones[p.zone - 1];
+      (detection?.palms ?? []).forEach((p, i) => {
+        const z = DATA.zones.find(zz => zz.lines.includes(lineOf(p.y)))!;
         let col = STC[z.status];
-        if (z.status === 'healthy' && p.health < 84) col = STC.stressed;
-        if (p.zone === 4 && p.health > 78) col = STC.healthy;
-        const [px, py] = toS(p.x, p.z);
+        const health = z.health + (hash(i) - 0.5) * 10;
+        if (z.status === 'healthy' && (health < 84 || p.v < 0.42)) col = STC.stressed;
+        if (z.id === 4 && health > 78) col = STC.healthy;
+        const [px, py] = toS(p.x, p.y);
         g.fillStyle = col;
         g.globalAlpha = 0.75;
         g.beginPath();
-        g.arc(px, py, 2.2 * s, 0, 7);
+        g.arc(px, py, Math.max(4 * dpr, 4 * s), 0, 7);
         g.fill();
-      }
+      });
       // dry patch
-      const [dx, dy] = toS(34, lineZ(4));
+      const [dx, dy] = toS(box().x0 + bw() * 0.71, lineY(4));
       g.fillStyle = STC.salt;
       g.globalAlpha = 0.6;
       g.beginPath();
-      g.ellipse(dx, dy, 20 * s, 7 * s, 0, 0, 7);
+      g.ellipse(dx, dy, bw() * 0.12 * s, (bh() / 10) * s, 0, 0, 7);
       g.fill();
+    }
+
+    /* place names during the zoom from space */
+    function drawLabels(mpp: number, tm: number) {
+      const ar = useApp.getState().lang === 'ar';
+      const fam = (isAr: boolean) => (isAr ? '"IBM Plex Sans Arabic", Tahoma' : 'Manrope');
+      const text = (s: string, x: number, y: number, a: number, w: number, px: number, col = '#E9D8B4', align: CanvasTextAlign = 'center', isAr = ar) => {
+        cx.globalAlpha = a;
+        cx.font = `${w} ${px * dpr}px ${fam(isAr)}, sans-serif`;
+        cx.textAlign = align;
+        cx.lineJoin = 'round';
+        cx.lineWidth = 4 * dpr;
+        cx.strokeStyle = 'rgba(20,17,13,.8)';
+        cx.strokeText(s, x, y);
+        cx.fillStyle = col;
+        cx.fillText(s, x, y);
+      };
+      const dot = (x: number, y: number, a: number, col: string, r = 4) => {
+        cx.globalAlpha = a;
+        cx.fillStyle = col;
+        cx.shadowColor = col;
+        cx.shadowBlur = 10 * dpr;
+        cx.beginPath();
+        cx.arc(x, y, r * dpr, 0, 7);
+        cx.fill();
+        cx.shadowBlur = 0;
+      };
+      const name = (p: { en: string; ar: string }) => (ar ? p.ar : p.en);
+      // country
+      let a = win(mpp, 520, 1e6);
+      if (a > 0.01) {
+        const [x, y] = toV(...PM.uae, mpp);
+        text(name(PLACES.uae), x, y - 6 * dpr, a, 800, 26);
+        text(ar ? PLACES.uae.en : PLACES.uae.ar, x, y + 22 * dpr, a * 0.9, 600, 16, '#E3B04B', 'center', !ar);
+      }
+      a = win(mpp, 90, 2600);
+      if (a > 0.01) {
+        const [x, y] = toV(...PM.abuDhabi, mpp);
+        dot(x, y, a, '#E3B04B', 3.5);
+        text(name(PLACES.abuDhabi), x + (ar ? -10 : 10) * dpr, y + 5 * dpr, a, 700, 14, '#E9D8B4', ar ? 'right' : 'left');
+      }
+      a = win(mpp, 45, 480);
+      if (a > 0.01) {
+        const [x, y] = toV(...PM.dhafra, mpp);
+        text(ar ? name(PLACES.dhafra) : name(PLACES.dhafra).toUpperCase(), x, y, a * 0.9, 700, 13);
+      }
+      a = win(mpp, 4, 260);
+      if (a > 0.01) {
+        const [x, y] = toV(...PM.liwa, mpp);
+        text(name(PLACES.liwa), x, y - 26 * dpr, a, 800, 18);
+      }
+      // the farm pin
+      a = win(mpp, 1.2, 600);
+      if (a > 0.01) {
+        const [x, y] = toV(...mid(), mpp);
+        const ph = rm ? 0 : (tm / 700) % 1;
+        cx.globalAlpha = a * (1 - ph);
+        cx.strokeStyle = '#2BC4D0';
+        cx.lineWidth = 2 * dpr;
+        cx.beginPath();
+        cx.arc(x, y, (8 + ph * 22) * dpr, 0, 7);
+        cx.stroke();
+        dot(x, y, a, '#2BC4D0', 5);
+        text(ar ? 'مزرعتك' : 'Your farm', x, y + 30 * dpr, a, 800, 14, '#2BC4D0');
+      }
+      cx.globalAlpha = 1;
+      cx.textAlign = 'start';
     }
 
     function frame(tm: number) {
       if (!W) rs();
-      if (!bg || bgSat !== satReady) makeBg();
-      cx.drawImage(bg!, 0, 0);
+      if (!shade) makeShade();
       const s = sc();
-      const st = scanT != null ? clamp((tm - scanT) / (rm ? 1200 : 4600), 0, 1) : isDone ? 1 : 0;
-      // NDVI
+
+      // 1. zoom from space down to the farm
+      if (zoomT != null) {
+        const k = clamp((tm - zoomT - 700) / (ZOOM_MS - 700), 0, 1);
+        const e = easeInOutCubic(k);
+        const m0 = 2.6e6 / W, m1 = 1 / s;
+        const mpp = Math.exp(Math.log(m0) + (Math.log(m1) - Math.log(m0)) * e);
+        drawImagery(cx, mpp);
+        cx.drawImage(shade!, 0, 0);
+        drawLabels(mpp, tm);
+        if (k >= 1) zoomT = null;
+        raf = useApp.getState().screen === 'detect' ? requestAnimationFrame(frame) : 0;
+        return;
+      }
+
+      // 2. the farm, with the scan on top
+      if (!bg || readyKey() !== bgKey) makeBg();
+      cx.drawImage(bg!, 0, 0);
+      if (pendingScan && detection) {
+        pendingScan = false;
+        isDone = false;
+        scanT = tm;
+      }
+      const st = scanT != null ? clamp((tm - scanT) / (rm ? 1500 : SCAN_MS), 0, 1) : isDone ? 1 : 0;
+      const palms = detection?.palms ?? [];
+      const b = box();
+
       ndvi += (ndviT - ndvi) * (rm ? 1 : 0.08);
-      if (ndvi > 0.01) {
+      if (ndvi > 0.01 && detection) {
         if (!ndviC) makeNdvi();
         cx.globalAlpha = ndvi * 0.85;
         cx.drawImage(ndviC!, 0, 0);
         cx.globalAlpha = 1;
       }
-      // lines
-      const nl = Math.floor(clamp((st - 0.1) / 0.6, 0, 1) * 6 + 0.0001);
-      const shown = Math.max(nl, isDone ? 6 : 0);
-      for (let l = 1; l <= shown; l++) {
-        const [a, b] = toS(PX, lineZ(l)), [c2] = toS(EX, 0);
+
+      // A (0 → .58): palms detected one by one as the scan line passes
+      const pa = isDone ? 1 : clamp(st / 0.58, 0, 1);
+      // B (.58 → .78): boundary traced around what was found
+      const pb = isDone ? 1 : clamp((st - 0.58) / 0.2, 0, 1);
+      // C (.74 → .92): irrigation lines, valves and pump
+      const nl = isDone ? 6 : Math.floor(clamp((st - 0.74) / 0.18, 0, 1) * 6 + 0.0001);
+      // D (.9 → 1): zones
+      const nz = isDone || st >= 1 ? 4 : Math.floor(clamp((st - 0.9) / 0.1, 0, 1) * 4);
+
+      for (let l = 1; l <= nl; l++) {
+        const [a, yy] = toS(b.x0, lineY(l)), [c2] = toS(b.x1 - 3, 0);
         cx.strokeStyle = 'rgba(43,196,208,.75)';
         cx.lineWidth = 1.4 * dpr;
         cx.setLineDash([4 * dpr, 4 * dpr]);
         cx.beginPath();
-        cx.moveTo(a, b);
-        cx.lineTo(c2, b);
+        cx.moveTo(a, yy);
+        cx.lineTo(c2, yy);
         cx.stroke();
         cx.setLineDash([]);
       }
-      for (let l = 1; l <= shown; l++) {
-        const [vx, vy] = toS(PX, lineZ(l));
+      if (nl > 0) {
+        const [a, yb] = toS(b.x0, b.y0 - 4), [, y6] = toS(0, lineY(6));
+        cx.strokeStyle = 'rgba(43,196,208,.9)';
+        cx.lineWidth = 2.2 * dpr;
+        cx.beginPath();
+        cx.moveTo(a - 5 * s, yb);
+        cx.lineTo(a, yb);
+        cx.lineTo(a, y6);
+        cx.stroke();
+        cx.fillStyle = '#d9ccb0';
+        cx.fillRect(a - 7.2 * s, yb - 1.8 * s, 4.4 * s, 3.6 * s);
+      }
+
+      // palms
+      let cnt = 0;
+      if (st > 0 || isDone) {
+        const [, top] = toS(0, b.y0), [, bot] = toS(0, b.y1);
+        const sy = top + (bot - top) * pa;
+        const r = Math.max(1.8 * dpr, 0.8 * s);
+        for (const p of palms) {
+          const [px, py] = toS(p.x, p.y);
+          if (py > sy) continue;
+          cnt++;
+          const age = pa >= 1 ? 9 : ((sy - py) / (bot - top)) * 8;
+          cx.fillStyle = 'rgba(227,176,75,.95)';
+          cx.beginPath();
+          cx.arc(px, py, r, 0, 7);
+          cx.fill();
+          if (age < 1) {
+            cx.strokeStyle = `rgba(43,196,208,${1 - age})`;
+            cx.lineWidth = 1.3 * dpr;
+            cx.beginPath();
+            cx.arc(px, py, r + age * 3 * s, 0, 7);
+            cx.stroke();
+          }
+        }
+        if (pa < 1) {
+          const g = cx.createLinearGradient(0, sy - 40 * dpr, 0, sy + 4 * dpr);
+          g.addColorStop(0, 'rgba(43,196,208,0)');
+          g.addColorStop(1, 'rgba(43,196,208,.35)');
+          cx.fillStyle = g;
+          cx.fillRect(0, sy - 40 * dpr, W, 44 * dpr);
+          cx.fillStyle = '#2BC4D0';
+          cx.shadowColor = '#2BC4D0';
+          cx.shadowBlur = 18 * dpr;
+          cx.fillRect(0, sy - 1 * dpr, W, 2 * dpr);
+          cx.shadowBlur = 0;
+        }
+      }
+
+      // valves on top of the lines
+      for (let l = 1; l <= nl; l++) {
+        const [vx, vy] = toS(b.x0, lineY(l));
         const rr = Math.max(7 * dpr, 2.6 * s);
         cx.fillStyle = '#14110D';
         cx.strokeStyle = '#E3B04B';
@@ -226,82 +404,39 @@ export function Detect() {
         cx.textAlign = 'start';
         cx.textBaseline = 'alphabetic';
       }
-      if (nl > 0 || isDone) {
-        const [a, b] = toS(PX, PZ), [, d2] = toS(0, lineZ(6));
-        cx.strokeStyle = 'rgba(43,196,208,.9)';
-        cx.lineWidth = 2.2 * dpr;
-        cx.beginPath();
-        cx.moveTo(a - 5 * s, b);
-        cx.lineTo(a, b);
-        cx.lineTo(a, d2);
-        cx.stroke();
-      }
-      // boundary
-      const bp = clamp((st - 0.08) / 0.5, 0, 1);
-      if (bp > 0) {
-        const [a, b] = toS(-BX, -BZ), [c2, d2] = toS(BX, BZ);
-        const per = 2 * (c2 - a + (d2 - b));
+
+      // boundary, traced only after the palms are counted
+      const area = detection?.areaHa ?? 0;
+      if (pb > 0) {
+        const [a, bb] = toS(b.x0, b.y0), [c2, d2] = toS(b.x1, b.y1);
+        const per = 2 * (c2 - a + (d2 - bb));
         cx.strokeStyle = '#E3B04B';
         cx.lineWidth = 2.4 * dpr;
         cx.shadowColor = '#E3B04B';
         cx.shadowBlur = 12 * dpr;
-        cx.setLineDash([per * bp, per]);
-        cx.strokeRect(a, b, c2 - a, d2 - b);
+        cx.setLineDash([per * pb, per]);
+        cx.strokeRect(a, bb, c2 - a, d2 - bb);
         cx.setLineDash([]);
         cx.shadowBlur = 0;
-        if (bp >= 1) {
+        if (pb >= 1) {
           cx.fillStyle = '#E3B04B';
           cx.font = `700 ${12 * dpr}px Manrope`;
-          cx.fillText('3.2 ha', a + 4 * dpr, b - 8 * dpr);
+          cx.fillText(`${area.toFixed(1)} ha · ${Math.round(bw())} × ${Math.round(bh())} m`, a + 4 * dpr, bb - 8 * dpr);
         }
       }
-      // palms detected
-      let cnt = 0;
-      if (st > 0) {
-        const [, top] = toS(0, -BZ), [, bot] = toS(0, BZ);
-        const sy = top + (bot - top) * clamp(st / 0.75, 0, 1);
-        for (const p of PALMS) {
-          const [px, py] = toS(p.x, p.z);
-          if (py <= sy) {
-            cnt++;
-            const age = isDone ? 9 : ((sy - py) / (bot - top)) * 8;
-            cx.fillStyle = 'rgba(227,176,75,.95)';
-            cx.beginPath();
-            cx.arc(px, py, 0.55 * s, 0, 7);
-            cx.fill();
-            if (age < 1) {
-              cx.strokeStyle = `rgba(43,196,208,${1 - age})`;
-              cx.lineWidth = 1.3 * dpr;
-              cx.beginPath();
-              cx.arc(px, py, (0.6 + age * 2.4) * s, 0, 7);
-              cx.stroke();
-            }
-          }
-        }
-        if (st < 0.78 && !isDone) {
-          const g = cx.createLinearGradient(0, sy - 40 * dpr, 0, sy + 4 * dpr);
-          g.addColorStop(0, 'rgba(43,196,208,0)');
-          g.addColorStop(1, 'rgba(43,196,208,.35)');
-          cx.fillStyle = g;
-          cx.fillRect(0, sy - 40 * dpr, W, 44 * dpr);
-          cx.fillStyle = '#2BC4D0';
-          cx.shadowColor = '#2BC4D0';
-          cx.shadowBlur = 18 * dpr;
-          cx.fillRect(0, sy - 1 * dpr, W, 2 * dpr);
-          cx.shadowBlur = 0;
-        }
-      }
+
       if (scanT != null || isDone) {
-        setC('palms', isDone ? DATA.farm.palms : cnt);
-        setC('area', (isDone ? 3.2 : 3.2 * clamp((st - 0.08) / 0.5, 0, 1)).toFixed(1) + ' ha');
-        setC('lines', isDone ? 6 : nl);
-        setC('valves', isDone ? 6 : nl);
-        setC('pumps', isDone || nl > 0 ? 1 : 0);
-        setC('zones', isDone || st > 0.9 ? 4 : Math.floor(clamp((st - 0.5) / 0.4, 0, 1) * 4));
+        setC('palms', isDone ? palms.length : cnt);
+        setC('area', (area * pb).toFixed(1) + ' ha');
+        setC('lines', nl);
+        setC('valves', nl);
+        setC('pumps', nl > 0 ? 1 : 0);
+        setC('zones', nz);
       }
       if (scanT != null && st >= 1) {
         scanT = null;
         isDone = true;
+        setPalmCount(palms.length);
         useApp.setState({ scanned: true });
         setDone(true);
         setScanning(false);
@@ -311,23 +446,29 @@ export function Detect() {
     }
 
     const onResize = () => {
-      if (useApp.getState().screen === 'detect') {
-        rs();
-        frame(performance.now());
-      }
+      if (useApp.getState().screen !== 'detect') return;
+      rs();
+      if (!raf) frame(performance.now());
     };
     addEventListener('resize', onResize);
+    const onData = () => {
+      bg = null;
+      ndviC = null;
+    };
+    listeners.add(onData);
 
     api.current = {
-      enter() {
+      enter(zoom) {
         rs();
+        zoomT = zoom && !rm ? performance.now() : null;
         cancelAnimationFrame(raf);
         raf = requestAnimationFrame(frame);
       },
       scan() {
-        if (scanT != null) return;
+        if (scanT != null || pendingScan) return;
+        // starts as soon as the zoom has landed and the detector has run
+        pendingScan = true;
         isDone = false;
-        scanT = performance.now();
         setMsg('scanning');
         setScanning(true);
         setDone(false);
@@ -337,6 +478,7 @@ export function Detect() {
       },
       reset() {
         scanT = null;
+        pendingScan = false;
         isDone = false;
         ndvi = ndviT = 0;
         useApp.setState({ scanned: false });
@@ -350,7 +492,6 @@ export function Detect() {
     };
     bus.scan = () => api.current?.scan();
     bus.resetMap = () => api.current?.reset();
-    // demo mode switches the health layer on through the bus
     bus.setNdvi = on => {
       setNdviOn(on);
       api.current?.ndvi(on);
@@ -358,19 +499,14 @@ export function Detect() {
     return () => {
       cancelAnimationFrame(raf);
       removeEventListener('resize', onResize);
+      listeners.delete(onData);
       bus.scan = bus.resetMap = bus.setNdvi = null;
     };
   }, []);
 
   useEffect(() => {
     if (screen !== 'detect') return;
-    api.current?.enter();
-    const w = wrapRef.current!;
-    w.classList.remove('fly');
-    if (prev === 'landing' && !reducedMotion()) {
-      void w.offsetWidth; // restart the CSS animation
-      w.classList.add('fly');
-    }
+    api.current?.enter(prev === 'landing');
   }, [screen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const scan = () => {
@@ -394,10 +530,10 @@ export function Detect() {
 
   return (
     <section className={'screen' + (screen === 'detect' ? ' on' : '')} id="s-detect">
-      <div id="mapwrap" ref={wrapRef}>
+      <div id="mapwrap">
         <canvas id="map" ref={cvRef} />
       </div>
-      {satOk && <div className="attrib">{SATELLITE.attribution}</div>}
+      <div className="attrib">{SATELLITE.attribution}</div>
       <div className="dpanel">
         <div className="panel" style={{ display: 'grid', gap: 12 }}>
           <div className="eyebrow">{t('step2')}</div>

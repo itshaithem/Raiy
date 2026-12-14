@@ -26,17 +26,31 @@ function pip(lo: number, la: number, poly: [number, number][]) {
   return c;
 }
 
+/* Rough UAE outline (lon, lat): Saudi border in the west and south, Oman in the east. */
+const UAE: [number, number][] = [
+  [51.58, 24.26], [51.8, 24.0], [52.2, 24.1], [52.6, 24.2], [53.2, 24.1], [53.6, 24.05], [54.1, 24.25], [54.45, 24.45],
+  [54.7, 24.8], [55.05, 25.05], [55.3, 25.27], [55.55, 25.5], [55.8, 25.65], [55.98, 25.82], [56.08, 26.05], [56.15, 25.95],
+  [56.2, 25.6], [56.36, 25.6], [56.37, 25.25], [56.36, 24.98], [56.2, 24.85], [55.98, 24.75], [55.85, 24.45], [55.78, 24.25],
+  [55.95, 24.05], [55.5, 23.95], [55.6, 23.6], [55.3, 23.1], [55.2, 22.7], [54.0, 22.85], [52.6, 22.95], [51.75, 23.95],
+];
+const UAE_C: [number, number] = [54.3, 23.9];
+
 const D = Math.PI / 180;
-const PTS: [number, number, boolean, boolean][] = [];
+/* [lat, lon, land, uae, size] */
+const PTS: [number, number, boolean, boolean, number][] = [];
 {
-  const N = 8000;
+  const N = 9000;
   for (let i = 0; i < N; i++) {
     const y = 1 - (2 * (i + 0.5)) / N, lat = Math.asin(y);
     let lon = (i * 2.399963) % (2 * Math.PI);
     if (lon > Math.PI) lon -= 2 * Math.PI;
     const lo = lon / D, la = lat / D;
-    PTS.push([lat, lon, LAND.some(p => pip(lo, la, p)), Math.abs(lo - 53.8) < 5 && Math.abs(la - 23.6) < 3.5]);
+    const uae = pip(lo, la, UAE);
+    PTS.push([lat, lon, uae || LAND.some(p => pip(lo, la, p)), uae, 1]);
   }
+  // the UAE is ~0.02% of the globe: fill it with a dense grid so it reads from far away
+  for (let la = 22.6; la <= 26.2; la += 0.16)
+    for (let lo = 51.5; lo <= 56.5; lo += 0.16) if (pip(lo, la, UAE)) PTS.push([la * D, lo * D, true, true, 0.8]);
 }
 
 export function Landing() {
@@ -48,7 +62,7 @@ export function Landing() {
 
   useEffect(() => {
     const cv = ref.current!, cx = cv.getContext('2d')!;
-    let W = 0, H = 0, dpr = 1, raf = 0, rot = -20 * D, tilt = 18 * D, R = 1;
+    let W = 0, H = 0, dpr = 1, raf = 0, rot = -54.3 * D, tilt = 18 * D, R = 1;
     let zoom: null | { t: number; r0: number; r1: number; t0: number; cb?: () => void } = null;
     const rm = reducedMotion();
     const rs = () => {
@@ -74,7 +88,7 @@ export function Landing() {
           zoom = null;
           cb?.();
         }
-      } else if (!rm) rot += 0.0016;
+      } else if (!rm) rot = -54.3 * D + Math.sin(tm / 9000) * 38 * D;
       cx.clearRect(0, 0, W, H);
       const g = cx.createRadialGradient(ox, oy, r * 0.85, ox, oy, r * 1.25);
       g.addColorStop(0, 'rgba(43,196,208,.10)');
@@ -86,20 +100,23 @@ export function Landing() {
       cx.arc(ox, oy, r, 0, 7);
       cx.fill();
       const ct = Math.cos(tilt), st = Math.sin(tilt), ds = Math.max(1.1 * dpr, r / 150);
-      for (const [la, lo, land, uae] of PTS) {
+      for (const [la, lo, land, uae, sz] of PTS) {
         const l = lo + rot, cl = Math.cos(la), x3 = cl * Math.sin(l), y3 = Math.sin(la), z3 = cl * Math.cos(l);
         const yy = y3 * ct - z3 * st, zz = y3 * st + z3 * ct;
         if (zz <= 0) continue;
         const px = ox + r * x3, py = oy - r * yy;
         if (px < -20 || py < -20 || px > W + 20 || py > H + 20) continue;
-        if (uae) cx.fillStyle = 'rgba(43,196,208,' + (0.5 + 0.5 * zz) + ')';
-        else if (land) cx.fillStyle = 'rgba(227,176,75,' + (0.25 + 0.6 * zz) + ')';
+        let d2 = ds;
+        if (uae) {
+          cx.fillStyle = 'rgba(43,196,208,' + (0.55 + 0.45 * zz) + ')';
+          d2 = ds * 1.5 * sz;
+        } else if (land) cx.fillStyle = 'rgba(227,176,75,' + (0.25 + 0.6 * zz) + ')';
         else cx.fillStyle = 'rgba(233,216,180,' + (0.05 + 0.07 * zz) + ')';
-        cx.fillRect(px - ds / 2, py - ds / 2, ds, ds);
+        cx.fillRect(px - d2 / 2, py - d2 / 2, d2, d2);
       }
       // pin
       {
-        const la = 23.13 * D, l = 53.77 * D + rot, cl = Math.cos(la), x3 = cl * Math.sin(l), y3 = Math.sin(la), z3 = cl * Math.cos(l);
+        const la = 23.126 * D, l = 53.77 * D + rot, cl = Math.cos(la), x3 = cl * Math.sin(l), y3 = Math.sin(la), z3 = cl * Math.cos(l);
         const yy = y3 * ct - z3 * st, zz = y3 * st + z3 * ct;
         if (zz > 0) {
           const px = ox + r * x3, py = oy - r * yy, ph = rm ? 0 : (tm / 600) % 1, pr = (6 + ph * 18) * dpr;
@@ -115,6 +132,33 @@ export function Landing() {
           cx.arc(px, py, 4 * dpr, 0, 7);
           cx.fill();
           cx.shadowBlur = 0;
+        }
+      }
+      // "UAE" call-out with a leader line, while the country faces us
+      {
+        const la = UAE_C[1] * D, l = UAE_C[0] * D + rot, cl = Math.cos(la);
+        const x3 = cl * Math.sin(l), y3 = Math.sin(la), z3 = cl * Math.cos(l);
+        const yy = y3 * ct - z3 * st, zz = y3 * st + z3 * ct;
+        const a = clamp((zz - 0.25) / 0.3, 0, 1) * (zoom ? clamp(1 - (R - 1) / 3, 0, 1) : 1);
+        if (a > 0.01) {
+          const px = ox + r * x3, py = oy - r * yy;
+          const lx = px + 70 * dpr, ly = py - 64 * dpr;
+          const ar = useApp.getState().lang === 'ar';
+          cx.globalAlpha = a;
+          cx.strokeStyle = 'rgba(43,196,208,.8)';
+          cx.lineWidth = 1.5 * dpr;
+          cx.beginPath();
+          cx.moveTo(px + 6 * dpr, py - 6 * dpr);
+          cx.lineTo(lx, ly);
+          cx.lineTo(lx + 150 * dpr, ly);
+          cx.stroke();
+          cx.fillStyle = '#E9D8B4';
+          cx.font = `800 ${17 * dpr}px ${ar ? '"IBM Plex Sans Arabic"' : 'Manrope'}, sans-serif`;
+          cx.fillText(ar ? 'الإمارات العربية المتحدة' : 'United Arab Emirates', lx + 4 * dpr, ly - 8 * dpr);
+          cx.fillStyle = '#2BC4D0';
+          cx.font = `600 ${13 * dpr}px ${ar ? '"IBM Plex Sans Arabic"' : 'Manrope'}, sans-serif`;
+          cx.fillText(ar ? 'ليوا، منطقة الظفرة' : 'Liwa, Al Dhafra Region', lx + 4 * dpr, ly + 18 * dpr);
+          cx.globalAlpha = 1;
         }
       }
       raf = requestAnimationFrame(draw);

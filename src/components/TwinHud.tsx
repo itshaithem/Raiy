@@ -4,11 +4,12 @@ import { stopDemo } from '../demo';
 export function TwinHud() {
   const t = useT();
   const screen = useApp(s => s.screen);
+  const n = useApp(s => s.palmCount);
   return (
     <section className={'screen passthru' + (screen === 'twin' ? ' on' : '')} id="s-twin">
       <div className="hud-tl">
         <div className="eyebrow">{t('twinEy')}</div>
-        <h2>{t('twinH')}</h2>
+        <h2>{t('twinH').replace('{n}', String(n))}</h2>
         <div style={{ fontSize: 14, color: 'var(--muted)' }}>{t('twinSub')}</div>
         <div className="legend">
           <span className="chip c-healthy">{t('healthy')}</span>

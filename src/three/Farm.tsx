@@ -331,7 +331,9 @@ const PAL = { bg: C2('#e7b27a', '#0d0b09'), gr: C2('#d4ab74', '#3a2e20'), so: C2
 export function Farm() {
   const { scene, camera, gl, controls } = useThree();
   const rm = useMemo(reducedMotion, []);
-  const F = useMemo(() => buildScene(scene, rm), [scene, rm]);
+  const palmCount = useApp(s => s.palmCount);
+  // rebuilt when the satellite scan changes the palm count
+  const F = useMemo(() => buildScene(scene, rm), [scene, rm, palmCount]); // eslint-disable-line react-hooks/exhaustive-deps
   const st = useRef({ fly: null as null | { t: number; dur: number; p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3 }, dn: 1, buildT: 0, acc: 0, hov: -1, fill: [0, 0, 0, 0, 0, 0, 0], last: 0 });
   const tmpC = useMemo(() => new THREE.Color(), []);
   const ctl = controls as unknown as OrbitControlsImpl | null;
@@ -374,6 +376,11 @@ export function Farm() {
     bus.flyTo = flyTo;
     return () => {
       scene.remove(F.root);
+      F.root.traverse(o => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []).forEach(mt => mt.dispose());
+      });
       bus.flyTo = null;
     };
   }, [F, scene, camera, controls]); // eslint-disable-line react-hooks/exhaustive-deps

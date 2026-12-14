@@ -7,5 +7,5 @@ const cfg = esp32ConfigFromEnv();
 export const source: DataSource = cfg ? new Esp32Source(cfg) : new MockSource();
 export const DATA = source.farm;
 
-export { STC, ZCOL, SATELLITE } from './mock';
+export { STC, ZCOL, SATELLITE, PLACES } from './mock';
 export type * from './types';
