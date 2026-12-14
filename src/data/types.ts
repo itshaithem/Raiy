@@ -63,8 +63,15 @@ export interface FarmReading {
 }
 
 /** One snapshot from a live source. Every part is optional: a source may report only what it has. */
+export interface PalmValveReading {
+  /** palm number, 1-based (P-001 = 1) */
+  id: number;
+  open: boolean;
+}
+
 export interface LiveSnapshot {
   valves?: ValveReading[];
+  palms?: PalmValveReading[];
   zones?: ZoneReading[];
   farm?: Partial<FarmReading>;
 }

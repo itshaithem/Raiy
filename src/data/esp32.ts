@@ -12,8 +12,10 @@
  *     "zones":  [{ "id": 1, "soilMoisturePct": 31, "soilEC_dSm": 3.1, "litresToday": 4620 }],
  *     "farm":   { "mainFlowLpm": 12.3, "waterEC_dSm": 2.9, "pumpRunning": true }
  *   }
- * Outgoing command when a valve is toggled in the UI:
- *   { "cmd": "valve", "id": 1, "open": true }
+ *   (optional) "palms": [{ "id": 52, "open": false }]   palm valves, palm number 1-based
+ * Outgoing commands:
+ *   { "cmd": "valve", "id": 1, "open": true }           line valve V1–V6
+ *   { "cmd": "palmValve", "id": 52, "open": false }     the small valve at palm P-052
  *
  * While not connected the status stays "demo" or "connecting" and the app keeps running on mock data.
  */
@@ -65,6 +67,12 @@ export function parseSnapshot(raw: unknown): LiveSnapshot | null {
       return [{ id, soilMoisturePct: num(z.soilMoisturePct) ?? NaN, soilEC_dSm: num(z.soilEC_dSm) ?? NaN, litresToday: num(z.litresToday) ?? NaN }];
     });
   }
+  if (Array.isArray(m.palms)) {
+    out.palms = m.palms.flatMap(p => {
+      const id = num(p?.id);
+      return id != null && typeof p?.open === 'boolean' ? [{ id, open: p.open }] : [];
+    });
+  }
   if (m.farm && typeof m.farm === 'object') {
     const f = m.farm as Record<string, unknown>;
     out.farm = {};
@@ -72,7 +80,7 @@ export function parseSnapshot(raw: unknown): LiveSnapshot | null {
     if (num(f.waterEC_dSm) != null) out.farm.waterEC_dSm = num(f.waterEC_dSm);
     if (typeof f.pumpRunning === 'boolean') out.farm.pumpRunning = f.pumpRunning;
   }
-  return out.valves || out.zones || out.farm ? out : null;
+  return out.valves || out.zones || out.farm || out.palms ? out : null;
 }
 
 interface Transport {
@@ -119,6 +127,10 @@ export class Esp32Source implements DataSource {
 
   setValve(id: number, open: boolean) {
     if (this.current === 'live') this.transport?.send({ cmd: 'valve', id, open });
+  }
+
+  setPalmValve(id: number, open: boolean) {
+    if (this.current === 'live') this.transport?.send({ cmd: 'palmValve', id, open });
   }
 
   private setStatus(s: SourceStatus) {

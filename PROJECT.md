@@ -38,6 +38,13 @@ npm run build    # static build in dist/ (Vercel, Netlify, any static host)
 | `src/demo.ts` | The 60-second demo script |
 | `public/satellite/liwa-farm.jpg` | Esri World Imagery, zoom 18, Liwa farm near 23.1277°N, 53.7735°E |
 
+## Real farm, palm by palm
+
+- **Satellite zoom:** 14 Esri World Imagery levels (`public/satellite/z5…z18.jpg`), all centred on one real date-palm farm in Liwa (23.126°N, 53.771°E).
+- **Palm detection** (`src/lib/palmDetect.ts`) runs in the browser on the zoom-18 image: 528 palms on 3.4 ha. The 3D twin uses those real positions, with the satellite image as its ground.
+- **Palm valves:** every palm has its own small valve on the drip line. Toggle it from the palm's side panel or by clicking it in 3D, or open/close a whole line from the zone panel. A closed palm gets no water, and its line's flow drops.
+- **Hardware page** (⚙ Hardware in the top bar): illustrated field kit and how water and data move. `npm run hardware` exports the illustrations to `docs/hardware/*.png`.
+
 ## Live data from an ESP32
 
 Copy `.env.example` to `.env` and set `VITE_ESP32_URL`. With no URL, the app runs on demo data. The top bar shows **Demo data**, **Connecting…** or **Live data**. If no reading arrives for 15 s, the app falls back to demo data and keeps reconnecting.
@@ -55,7 +62,13 @@ Readings (every part optional):
 }
 ```
 
-Toggling a valve in the UI sends `{ "cmd": "valve", "id": 1, "open": true }`.
+Optional palm valve states: `"palms": [{ "id": 52, "open": false }]` (palm number, 1-based).
+
+Commands from the UI:
+- `{ "cmd": "valve", "id": 1, "open": true }` for line valves V1–V6
+- `{ "cmd": "palmValve", "id": 52, "open": false }` for the valve at palm P-052
+
+With live hardware, a switch shows "Opening…/Closing…" until the controller confirms. If no confirmation arrives within 6 s, it stays as it was and an error banner appears.
 
 ## Satellite imagery
 

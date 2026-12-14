@@ -2,9 +2,11 @@ import { create } from 'zustand';
 import { DATA, source, type LiveSnapshot, type SourceStatus } from './data';
 import { T, type Key, type Lang } from './i18n';
 import { bus } from './lib/bus';
-import { layoutPalms } from './lib/layout';
+import { applyDetection, isRealFarm, PALMS } from './lib/layout';
+import { detection, detectionState, onImagery } from './lib/imagery';
 
-export type Screen = 'landing' | 'detect' | 'twin' | 'control' | 'insights';
+export type Screen = 'landing' | 'detect' | 'twin' | 'control' | 'insights' | 'hardware';
+/** the five story steps shown in the top bar (Hardware is a separate page) */
 export const SCREENS: Screen[] = ['landing', 'detect', 'twin', 'control', 'insights'];
 
 type Valves = Record<number, boolean>;
@@ -46,9 +48,21 @@ export interface AppState {
   live: LiveFarm;
   /** palms found by the satellite scan; the 3D twin is laid out with this many */
   palmCount: number;
+  /** bumps when the farm layout changes (real farm applied) so the twin rebuilds */
+  layoutRev: number;
+  /** one small valve per palm (index = palm index), true = open */
+  palmValves: boolean[];
+  /** commands sent to the ESP32 and not yet confirmed: key 'v3' (line valve) or 'p41' (palm valve) */
+  pending: Record<string, boolean>;
+  /** app-level message: errors and notices */
+  banner: null | { kind: 'error' | 'info'; key: string };
 }
 
-const initial = (): Omit<AppState, 'lang' | 'screen' | 'prevScreen' | 'sourceStatus' | 'palmCount'> => ({
+const allOpen = () => PALMS.map(() => true);
+type Kept = 'lang' | 'screen' | 'prevScreen' | 'sourceStatus' | 'palmCount' | 'layoutRev' | 'banner';
+const initial = (): Omit<AppState, Kept> => ({
+  palmValves: allOpen(),
+  pending: {},
   valves: closedValves(),
   smart: false,
   flush: false,
@@ -74,7 +88,9 @@ export const useApp = create<AppState>(() => ({
   prevScreen: 'landing',
   lang: 'en',
   sourceStatus: 'demo',
-  palmCount: DATA.farm.palms,
+  palmCount: PALMS.length,
+  layoutRev: 0,
+  banner: null,
   ...initial(),
 }));
 
@@ -108,9 +124,64 @@ export function toggleLang() {
   set({ lang: get().lang === 'en' ? 'ar' : 'en' });
 }
 
+/* With live hardware a switch shows "Opening…/Closing…" until the ESP32 confirms;
+   no confirmation within 6 s → it stays as it was and an error is shown. */
+const CONFIRM_MS = 6000;
+function awaitConfirm(key: string, on: boolean, confirmed: () => boolean) {
+  set({ pending: { ...get().pending, [key]: on } });
+  setTimeout(() => {
+    const p = get().pending;
+    if (!(key in p)) return;
+    const rest = { ...p };
+    delete rest[key];
+    set({ pending: rest, ...(confirmed() ? {} : { banner: { kind: 'error' as const, key: 'cmdFailed' } }) });
+  }, CONFIRM_MS);
+}
+
 export function setValve(id: number, on: boolean) {
+  if (isLive()) {
+    source.setValve(id, on);
+    awaitConfirm('v' + id, on, () => get().valves[id] === on);
+    return;
+  }
   set({ valves: { ...get().valves, [id]: on } });
-  source.setValve(id, on);
+}
+
+export function setPalmValve(i: number, on: boolean) {
+  if (isLive()) {
+    source.setPalmValve(i + 1, on);
+    awaitConfirm('p' + i, on, () => get().palmValves[i] === on);
+    return;
+  }
+  const pv = get().palmValves.slice();
+  pv[i] = on;
+  set({ palmValves: pv });
+}
+
+/** Open or close every palm valve on one irrigation line. */
+export function setLinePalms(line: number, on: boolean) {
+  const pv = get().palmValves.slice();
+  PALMS.forEach(p => {
+    if (p.line === line && pv[p.i] !== on) {
+      pv[p.i] = on;
+      if (isLive()) source.setPalmValve(p.i + 1, on);
+    }
+  });
+  if (!isLive()) set({ palmValves: pv });
+}
+
+/** open palm valves / palms on a line */
+export function linePalms(line: number, s: AppState = get()) {
+  let open = 0, all = 0;
+  for (const p of PALMS) if (p.line === line) {
+    all++;
+    if (s.palmValves[p.i] !== false) open++;
+  }
+  return { open, all };
+}
+
+export function setBanner(b: AppState['banner']) {
+  set({ banner: b });
 }
 
 export function setSmart(on: boolean) {
@@ -128,14 +199,6 @@ export function undoFlush() {
 export function toggleEdit() {
   const editing = !get().editing;
   set({ editing, flushStart: editing ? 2.5 : 2 });
-}
-
-/** Called when the satellite scan finishes: the twin is rebuilt with the detected palms. */
-export function setPalmCount(n: number) {
-  const st = get();
-  if (n === st.palmCount || n <= 0) return;
-  layoutPalms(n);
-  set({ palmCount: n, selPalm: null, ...(st.built ? { buildId: st.buildId + 1 } : {}) });
 }
 
 export function setNight(n: boolean) {
@@ -159,8 +222,8 @@ export function triggerLeak() {
 }
 
 export function resetAll() {
-  const { lang, screen, prevScreen, sourceStatus, buildId, palmCount } = get();
-  set({ ...initial(), lang, screen, prevScreen, sourceStatus, buildId, palmCount });
+  const { lang, screen, prevScreen, sourceStatus, buildId, palmCount, layoutRev, banner } = get();
+  set({ ...initial(), lang, screen, prevScreen, sourceStatus, buildId, palmCount, layoutRev, banner });
 }
 
 /* ---------------- live water accounting ---------------- */
@@ -171,10 +234,12 @@ export function mainFlow(s: AppState = get()) {
   return DATA.valves.reduce((a, v) => a + (s.valves[v.id] ? valveFlow(v.id, s) : 0), 0) + (s.leak && !s.valves[2] ? DATA.sensors.leakResidual : 0);
 }
 
+/** Line valve flow: its rate × the share of palm valves open on that line (measured when live). */
 export function valveFlow(id: number, s: AppState = get()) {
   if (!s.valves[id]) return 0;
   if (s.sourceStatus === 'live' && s.live.flows[id] != null) return s.live.flows[id];
-  return DATA.valves[id - 1].rate;
+  const { open, all } = linePalms(DATA.valves[id - 1].line, s);
+  return DATA.valves[id - 1].rate * (all ? open / all : 1);
 }
 
 export function pumpRunning(s: AppState = get()) {
@@ -195,7 +260,7 @@ setInterval(() => {
   if (!DATA.valves.some(v => s.valves[v.id])) return;
   const litres = s.litres.slice();
   DATA.valves.forEach(v => {
-    if (s.valves[v.id]) litres[v.zone - 1] += v.rate * dt;
+    if (s.valves[v.id]) litres[v.zone - 1] += valveFlow(v.id, s) * dt;
   });
   set({ litres });
 }, 500);
@@ -228,10 +293,41 @@ function applySnapshot(snap: LiveSnapshot) {
     }
     patch.litres = litres;
   }
+  if (snap.palms) {
+    const pv = s.palmValves.slice();
+    for (const p of snap.palms) if (p.id >= 1 && p.id <= pv.length) pv[p.id - 1] = p.open;
+    patch.palmValves = pv;
+  }
   if (snap.farm) Object.assign(live, snap.farm);
   patch.live = live;
+  // clear pending commands the hardware has now confirmed
+  const pending = { ...s.pending };
+  for (const k of Object.keys(pending)) {
+    const id = +k.slice(1);
+    const now = k[0] === 'v' ? (patch.valves ?? s.valves)[id] : (patch.palmValves ?? s.palmValves)[id];
+    if (now === pending[k]) delete pending[k];
+  }
+  patch.pending = pending;
   set(patch);
 }
+
+/* ---------------- the real farm ---------------- */
+// As soon as palms are detected on the satellite image, the twin is laid out from them.
+function syncFarm() {
+  if (detectionState === 'ready' && detection && !isRealFarm) {
+    applyDetection(detection);
+    const st = get();
+    set({
+      palmCount: PALMS.length,
+      layoutRev: st.layoutRev + 1,
+      palmValves: allOpen(),
+      selPalm: null,
+      ...(st.built ? { buildId: st.buildId + 1 } : {}),
+    });
+  }
+}
+onImagery(syncFarm);
+syncFarm();
 
 source.onStatus(sourceStatus => set({ sourceStatus }));
 source.onSnapshot(applySnapshot);

@@ -6,12 +6,13 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { DATA, STC } from '../data';
-import { BX, BZ, EX, LG, lineZ, PALMS, PX, PZ, rnd } from '../lib/layout';
+import { BX, BZ, EX, GROUND, LG, lineZ, MPP18, PALMS, PX, PZ, rnd } from '../lib/layout';
+import { level, SZ } from '../lib/imagery';
 import { clamp, easeInOutCubic, reducedMotion } from '../lib/util';
 import { bus, type Vec3 } from '../lib/bus';
-import { useApp, setValve, selectZone } from '../store';
+import { useApp, setValve, selectZone, setPalmValve } from '../store';
 import { stopDemo } from '../demo';
-import { hideTip, showPalmTip, showValveTip } from '../components/Tooltip';
+import { hideTip, showPalmTip, showPalmValveTip, showValveTip } from '../components/Tooltip';
 import { selectPalmFly, selectZoneFly } from '../lib/actions';
 
 const PI = Math.PI;
@@ -89,19 +90,40 @@ function buildScene(scene: THREE.Scene, rm: boolean) {
     const p = gGeo.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), d = Math.hypot(x, y);
-      if (d > 110) p.setZ(i, Math.sin(x * 0.035) * Math.cos(y * 0.03) * Math.min(8, (d - 110) * 0.08) + Math.random() * 0.6);
+      if (d > (GROUND ? 330 : 110)) p.setZ(i, Math.sin(x * 0.035) * Math.cos(y * 0.03) * Math.min(8, (d - 110) * 0.08) + Math.random() * 0.6);
     }
     gGeo.computeVertexNormals();
   }
   const ground = add(new THREE.Mesh(gGeo, groundM));
   ground.rotation.x = -PI / 2;
-  const soilM = new THREE.MeshStandardMaterial({ color: '#2a2117', roughness: 1 });
+  if (GROUND) ground.position.y = -0.08; // keep the real imagery on top
+  const soilM = new THREE.MeshStandardMaterial({ color: '#2a2117', roughness: 1, transparent: !!GROUND, opacity: GROUND ? 0.35 : 1 });
   const soil = add(new THREE.Mesh(new THREE.PlaneGeometry(BX * 2, BZ * 2), soilM));
   soil.rotation.x = -PI / 2;
   soil.position.y = 0.03;
+  // the REAL farm under the twin: zoom-17 and zoom-18 satellite images, feathered into the desert
+  const satM: THREE.MeshBasicMaterial[] = [];
+  if (GROUND) {
+    for (const z of [17, 18]) {
+      const L = level(z);
+      if (!L?.ready || !L.soft) continue;
+      const tex = new THREE.CanvasTexture(L.soft);
+      tex.anisotropy = 4;
+      const size = SZ * MPP18 * 2 ** (18 - z) * GROUND.metresToUnits;
+      // unlit, so the photo keeps its real colours by day and is tinted moonlit at night
+      const m = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+      const plane = add(new THREE.Mesh(new THREE.PlaneGeometry(size, size), m));
+      plane.rotation.x = -PI / 2;
+      plane.position.set(GROUND.imageCentre[0], 0.01 + (z - 17) * 0.01, GROUND.imageCentre[1]);
+      plane.renderOrder = -1;
+      satM.push(m);
+    }
+  }
   // dunes
   const duneM = new THREE.MeshStandardMaterial({ color: '#4a3a28', roughness: 1, flatShading: true });
-  ([[-150, -90, 40, 10, 26], [160, -100, 46, 12, 22], [-160, 90, 36, 9, 30], [170, 80, 50, 13, 26], [0, -150, 60, 11, 24], [20, 150, 56, 9, 22]] as const).forEach(([x, z, sx, sy, sz]) => {
+  // dunes, pushed out beyond the real imagery when it is shown
+  const far = GROUND ? 1.9 : 1;
+  ([[-150, -90, 40, 10, 26], [160, -100, 46, 12, 22], [-160, 90, 36, 9, 30], [170, 80, 50, 13, 26], [0, -150, 60, 11, 24], [20, 150, 56, 9, 22]] as const).map(([x, z, sx, sy, sz]) => [x * far, z * far, sx, sy, sz] as const).forEach(([x, z, sx, sy, sz]) => {
     const m = add(new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), duneM));
     m.scale.set(sx, sy, sz);
     m.position.set(x, -sy * 0.35, z);
@@ -209,11 +231,50 @@ function buildScene(scene: THREE.Scene, rm: boolean) {
   const basin = new THREE.InstancedMesh(new THREE.CircleGeometry(1.05, 14), new THREE.MeshBasicMaterial({ color: '#ffffff' }), N);
   const rim = new THREE.InstancedMesh(new THREE.TorusGeometry(1.1, 0.09, 4, 14), new THREE.MeshStandardMaterial({ color: '#4a3826', flatShading: true }), N);
   const hit = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.3, 1.3, 6, 6).translate(0, 3, 0), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), N);
-  [trunk, fronds, basin, rim, hit].forEach(m => {
+  // one small valve per palm, on the line pipe, and a drip tube from it to the palm basin
+  const pvalve = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.34, 0.34, 0.55, 8), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5, flatShading: true }), N);
+  const pcap = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.2, 0.18, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' }), N);
+  const tube = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06, 0.06, 1, 4).rotateX(PI / 2).translate(0, 0, 0.5), new THREE.MeshBasicMaterial({ color: '#ffffff' }), N);
+  const pvHit = new THREE.InstancedMesh(new THREE.BoxGeometry(1.4, 1.6, 1.4), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), N);
+  [trunk, fronds, basin, rim, hit, pvalve, pcap, tube, pvHit].forEach(m => {
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.frustumCulled = false;
     add(m);
   });
+  /** where each palm's valve sits: on its line, straight across from the palm */
+  const valveAt = (p: (typeof PALMS)[number]) => {
+    const lz = lineZ(p.line), side = Math.sign(p.z - lz) || 1;
+    return [p.x, lz + side * 0.55, side] as const;
+  };
+  {
+    const d = new THREE.Object3D();
+    for (const p of PALMS) {
+      const [vx, vz, side] = valveAt(p);
+      d.rotation.set(0, 0, 0);
+      d.scale.set(1, 1, 1);
+      d.position.set(vx, 0.45, vz);
+      d.updateMatrix();
+      pvalve.setMatrixAt(p.i, d.matrix);
+      d.position.set(vx, 0.82, vz);
+      d.updateMatrix();
+      pcap.setMatrixAt(p.i, d.matrix);
+      d.position.set(vx, 0.7, vz);
+      d.updateMatrix();
+      pvHit.setMatrixAt(p.i, d.matrix);
+      const len = Math.max(0.001, Math.abs(p.z - vz) - 1.05);
+      d.position.set(vx, 0.12, vz);
+      d.rotation.set(0, side > 0 ? 0 : PI, 0);
+      d.scale.set(1, 1, len);
+      d.updateMatrix();
+      tube.setMatrixAt(p.i, d.matrix);
+    }
+    const c = new THREE.Color('#7A6A52');
+    PALMS.forEach(p => {
+      pvalve.setColorAt(p.i, c);
+      pcap.setColorAt(p.i, c);
+      tube.setColorAt(p.i, c);
+    });
+  }
   const fcol = new THREE.Color();
   const FC = { healthy: ['#4f8a3a', '#5f9a42'], stressed: ['#8a8a3a', '#9a8a40'], salt: ['#8f7d4a', '#a08a50'] };
   const frondInfo: { a: number; tl: number; s: number }[] = [];
@@ -296,7 +357,9 @@ function buildScene(scene: THREE.Scene, rm: boolean) {
   selRing.rotation.x = -PI / 2;
   selRing.visible = false;
 
-  return { root, uT, hemi, key, groundM, soilM, duneM, stars, wMat, wGeo, wp, PER, zoneMesh, lineMesh, valveMesh, valveHit, valveLbl, valveLamp, getLbl, mainM, basin, hit, grow, setMatrices, dry, wet, hl, leakS, selRing };
+  const pf = new Float32Array(N).fill(1);
+  const cClosed = new THREE.Color('#E2583E'), cIdle = new THREE.Color('#8a7a5c'), cCap = new THREE.Color('#E3B04B'), cTube = new THREE.Color('#3d362d');
+  return { root, uT, hemi, key, groundM, soilM, duneM, satM, pvalve, pcap, tube, pvHit, pf, cClosed, cIdle, cCap, cTube, stars, wMat, wGeo, wp, PER, zoneMesh, lineMesh, valveMesh, valveHit, valveLbl, valveLamp, getLbl, mainM, basin, hit, grow, setMatrices, dry, wet, hl, leakS, selRing };
 }
 
 /* water path from the pump along the main pipe into line l */
@@ -310,7 +373,9 @@ const segLen = (l: number) => {
   for (let i = 1; i < s.length; i++) len += Math.hypot(s[i][0] - s[i - 1][0], s[i][1] - s[i - 1][1]);
   return len;
 };
-const LEN = [0, 1, 2, 3, 4, 5, 6].map(l => (l ? segLen(l) : 0));
+// path lengths depend on the farm layout, so they are recomputed when it changes
+let LEN = [0, 0, 0, 0, 0, 0, 0];
+const computeLEN = () => (LEN = [0, 1, 2, 3, 4, 5, 6].map(l => (l ? segLen(l) : 0)));
 const at = (l: number, d: number): [number, number] => {
   const s = seg(l);
   for (let i = 1; i < s.length; i++) {
@@ -323,18 +388,23 @@ const at = (l: number, d: number): [number, number] => {
   }
   return s[s.length - 1] as [number, number];
 };
+/** distance along the pipes from the pump to the point on the line opposite palm p */
 const palmD = (p: (typeof PALMS)[number]) => 6 + Math.abs(lineZ(p.line) - PZ) + (p.x - PX);
 
 const C2 = (a: string, b: string) => [new THREE.Color(a), new THREE.Color(b)] as const;
+const SAT_NIGHT = new THREE.Color('#4e4a5e');
 const PAL = { bg: C2('#e7b27a', '#0d0b09'), gr: C2('#d4ab74', '#3a2e20'), so: C2('#b0875a', '#2a2117'), du: C2('#dcb27a', '#4a3a28'), hs: C2('#ffe2b0', '#3a4a6a'), hg: C2('#8a5a30', '#14110d'), k: C2('#ffb066', '#9fb4d8') };
 
 export function Farm() {
   const { scene, camera, gl, controls } = useThree();
   const rm = useMemo(reducedMotion, []);
-  const palmCount = useApp(s => s.palmCount);
-  // rebuilt when the satellite scan changes the palm count
-  const F = useMemo(() => buildScene(scene, rm), [scene, rm, palmCount]); // eslint-disable-line react-hooks/exhaustive-deps
-  const st = useRef({ fly: null as null | { t: number; dur: number; p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3 }, dn: 1, buildT: 0, acc: 0, hov: -1, fill: [0, 0, 0, 0, 0, 0, 0], last: 0 });
+  const layoutRev = useApp(s => s.layoutRev);
+  // rebuilt when the real farm (detected palms + satellite ground) is applied
+  const F = useMemo(() => {
+    computeLEN();
+    return buildScene(scene, rm);
+  }, [scene, rm, layoutRev]); // eslint-disable-line react-hooks/exhaustive-deps
+  const st = useRef({ pv: null as null | boolean[], pfMoving: false, lastB: 0, fly: null as null | { t: number; dur: number; p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3 }, dn: 1, buildT: 0, acc: 0, hov: -1, fill: [0, 0, 0, 0, 0, 0, 0], last: 0 });
   const tmpC = useMemo(() => new THREE.Color(), []);
   const ctl = controls as unknown as OrbitControlsImpl | null;
 
@@ -346,6 +416,8 @@ export function Farm() {
     F.groundM.color.copy(m(PAL.gr));
     F.soilM.color.copy(m(PAL.so));
     F.duneM.color.copy(m(PAL.du));
+    // satellite ground: full colour by day, a deep blue-brown at night
+    F.satM.forEach(mt => mt.color.copy(tmpC.set('#ffffff').lerp(SAT_NIGHT, k)));
     F.hemi.color.copy(m(PAL.hs));
     F.hemi.groundColor.copy(m(PAL.hg));
     F.key.color.copy(m(PAL.k));
@@ -394,7 +466,9 @@ export function Farm() {
     st.current.buildT = performance.now();
     camera.position.set(-40, 230, 240);
     ctl.target.set(0, 0, 0);
-    bus.flyTo?.([-112, 72, 108], [-12, 0, 0], 3200);
+    // overview: the prototype framing for a 70-unit-deep farm, pulled back for deeper real farms
+    const d = Math.max(1, BZ / 35) ** 0.8;
+    bus.flyTo?.([-112 * d, 72 * d, 108 * d], [-12, 0, 0], 3200);
     if (bus.pendingFly) {
       const p = bus.pendingFly;
       bus.pendingFly = null;
@@ -425,6 +499,8 @@ export function Farm() {
       ray.setFromCamera(mv, camera);
       const vv = ray.intersectObjects(F.valveHit);
       if (vv.length) return { valve: vv[0].object.userData.valve as number };
+      const pv = ray.intersectObject(F.pvHit);
+      if (pv.length && pv[0].instanceId != null) return { palmValve: pv[0].instanceId };
       const h = ray.intersectObject(F.hit);
       if (h.length && h[0].instanceId != null) return { palm: h[0].instanceId };
       const z = ray.intersectObjects(F.zoneMesh);
@@ -434,9 +510,10 @@ export function Farm() {
     const move = (e: PointerEvent) => {
       if (!useApp.getState().built || st.current.fly) return;
       const p = pick(e);
-      const id = p && 'palm' in p ? p.palm! : -1;
+      const id = p && 'palm' in p ? p.palm! : p && 'palmValve' in p ? p.palmValve! : -1;
       st.current.hov = id;
-      if (id >= 0) showPalmTip(id, e.clientX, e.clientY);
+      if (p && 'palmValve' in p) showPalmValveTip(p.palmValve!, e.clientX, e.clientY);
+      else if (id >= 0) showPalmTip(id, e.clientX, e.clientY);
       else if (p && 'valve' in p) showValveTip(p.valve!, e.clientX, e.clientY);
       else hideTip();
       el.style.cursor = p ? 'pointer' : 'grab';
@@ -459,6 +536,10 @@ export function Farm() {
         const id = p.valve!;
         setValve(id, !useApp.getState().valves[id]);
         showValveTip(id, e.clientX, e.clientY);
+      } else if ('palmValve' in p) {
+        const i = p.palmValve!;
+        setPalmValve(i, !useApp.getState().palmValves[i]);
+        showPalmValveTip(i, e.clientX, e.clientY);
       } else if ('palm' in p) selectPalmFly(p.palm!);
       else {
         selectZone(p.zone!);
@@ -563,18 +644,39 @@ export function Farm() {
     }
     F.wGeo.attributes.position.needsUpdate = true;
 
-    // basins fill as the water front passes each palm
-    if (anyB || S.acc <= 0 || S.hov >= 0 || app.selPalm != null) {
+    // basins fill as the water front passes each palm — only if that palm's own valve is open
+    const pvChanged = S.pv !== app.palmValves;
+    const settling = S.pfMoving;
+    if (anyB || pvChanged || settling || S.acc <= 0 || S.hov >= 0 || app.selPalm != null) {
+      const dtB = Math.min(0.25, (now - (S.lastB || now)) / 1000);
+      S.lastB = now;
       S.acc = 0.1;
+      S.pv = app.palmValves;
+      S.pfMoving = false;
       for (const p of PALMS) {
+        const open = app.palmValves[p.i] !== false;
         const front = S.fill[p.line] * LEN[p.line];
-        const w = clamp((front - palmD(p)) / 14, 0, 1);
+        const reach = clamp((front - palmD(p)) / 14, 0, 1);
+        // a palm valve opens over ~1 s and drains its basin over ~0.8 s
+        const tgt = open ? 1 : 0, pf = F.pf[p.i];
+        const step = rm ? 1 : dtB / (open ? 1 : 0.8);
+        F.pf[p.i] = pf < tgt ? Math.min(tgt, pf + step) : Math.max(tgt, pf - step);
+        if (F.pf[p.i] !== tgt) S.pfMoving = true;
+        const w = reach * F.pf[p.i];
         tmpC.copy(F.dry).lerp(F.wet, w * (app.night ? 1 : 0.85));
         if (w > 0 && !rm) tmpC.multiplyScalar(0.75 + 0.25 * Math.sin(now / 400 + p.x * 0.3));
         if (p.i === S.hov) tmpC.lerp(F.hl, 0.6);
         F.basin.setColorAt(p.i, tmpC);
+        // the palm's valve: coral = closed by hand, glowing water = feeding the palm, gold = open, waiting for water
+        const vc = !open ? F.cClosed : reach > 0 ? F.wet : F.cIdle;
+        F.pvalve.setColorAt(p.i, vc);
+        F.pcap.setColorAt(p.i, !open ? F.cClosed : reach > 0 ? F.wet : F.cCap);
+        F.tube.setColorAt(p.i, w > 0.05 ? F.wet : F.cTube);
       }
       F.basin.instanceColor!.needsUpdate = true;
+      F.pvalve.instanceColor!.needsUpdate = true;
+      F.pcap.instanceColor!.needsUpdate = true;
+      F.tube.instanceColor!.needsUpdate = true;
     } else S.acc -= dt;
 
     // zone tints (Zone 3 pulses while Smart mode recommends a flush)

@@ -23,6 +23,7 @@ export const bus = {
   scan: null as null | (() => void),
   resetMap: null as null | (() => void),
   setNdvi: null as null | ((on: boolean) => void),
+  resetMapView: null as null | (() => void),
 };
 
 export function flyTo(pos: Vec3, tgt: Vec3, dur = 1400) {

@@ -11,6 +11,8 @@ import { Control } from './components/Control';
 import { SidePanel } from './components/SidePanel';
 import { Insights } from './components/Insights';
 import { Toast, Caption } from './components/Overlays';
+import { Banner } from './components/Banner';
+import { Hardware } from './components/Hardware';
 
 export default function App() {
   const screen = useApp(s => s.screen);
@@ -46,8 +48,10 @@ export default function App() {
       <Control />
       <SidePanel />
       <Insights />
+      <Hardware />
       <Toast />
       <Caption />
+      <Banner />
     </>
   );
 }

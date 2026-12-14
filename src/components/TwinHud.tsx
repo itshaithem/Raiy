@@ -5,12 +5,16 @@ export function TwinHud() {
   const t = useT();
   const screen = useApp(s => s.screen);
   const n = useApp(s => s.palmCount);
+  const real = useApp(s => s.layoutRev > 0);
   return (
     <section className={'screen passthru' + (screen === 'twin' ? ' on' : '')} id="s-twin">
       <div className="hud-tl">
         <div className="eyebrow">{t('twinEy')}</div>
         <h2>{t('twinH').replace('{n}', String(n))}</h2>
-        <div style={{ fontSize: 14, color: 'var(--muted)' }}>{t('twinSub')}</div>
+        <div style={{ fontSize: 14, color: 'var(--muted)' }}>
+          {t('twinSub')}
+          {real && <> · <span style={{ color: 'var(--water)' }}>{t('realFarm')}</span></>}
+        </div>
         <div className="legend">
           <span className="chip c-healthy">{t('healthy')}</span>
           <span className="chip c-stressed">{t('stressed')}</span>

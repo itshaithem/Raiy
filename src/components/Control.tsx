@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { DATA, STC, ZCOL } from '../data';
 import { clamp, fmt } from '../lib/util';
 import { selectZoneFly } from '../lib/actions';
-import { acceptFlush, mainFlow, pumpRunning, setSmart, setValve, toggleEdit, undoFlush, useApp, useT, valveFlow } from '../store';
+import { acceptFlush, linePalms, mainFlow, pumpRunning, setSmart, setValve, toggleEdit, undoFlush, useApp, useT, valveFlow } from '../store';
+import { stateWord, ValveSwitch } from './SidePanel';
 import { stopDemo } from '../demo';
 
 export function Control() {
@@ -42,15 +43,18 @@ function ValvePanel() {
             </div>
             {DATA.valves.filter(v => v.zone === z.id).map(v => {
               const o = s.valves[v.id];
+              const pend = s.pending['v' + v.id];
+              const c = linePalms(v.line, s);
               return (
                 <div key={v.id} className="valve">
                   <span className={'vid' + (o ? ' o' : '')}>V{v.id}</span>
                   <div className="inf">
                     <div style={{ fontWeight: 700, fontSize: 13.5 }}>{t('line')} {v.line}</div>
                     <div className="mt num"><span className="fl">{valveFlow(v.id, s).toFixed(1)} L/min</span></div>
+                    <div className={'pvn num' + (c.open < c.all ? ' closed' : '')}>{c.open}/{c.all} {t('palmValves')}</div>
                   </div>
-                  <span className={'st' + (o ? ' o' : '')}>{o ? t('open') : t('closed')}</span>
-                  <button className="sw" role="switch" aria-checked={o} aria-label={`${t('valveL')} V${v.id}`} onClick={() => { stopDemo(); setValve(v.id, !o); }} />
+                  <span className={'st' + (pend != null ? ' pend' : o ? ' o' : '')}>{stateWord(t, o, pend)}</span>
+                  <ValveSwitch on={o} pending={pend} label={`${t('valveL')} V${v.id}`} onToggle={() => setValve(v.id, !o)} />
                 </div>
               );
             })}
@@ -116,7 +120,11 @@ function SchedulePanel() {
   const flush = useApp(s => s.flush);
   const editing = useApp(s => s.editing);
   const flushStart = useApp(s => s.flushStart);
-  const nowH = 21 + 40 / 60;
+  const live = useApp(s => s.sourceStatus === 'live');
+  // demo story is set at 21:40; with live hardware the dial shows the real time
+  const d = new Date();
+  const nowH = live ? d.getHours() + d.getMinutes() / 60 : 21 + 40 / 60;
+  const nowS = live ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : '21:40';
   const a = (nowH / 24) * Math.PI * 2 - Math.PI / 2;
   return (
     <>
@@ -148,7 +156,7 @@ function SchedulePanel() {
         <line x1="110" y1="110" x2={110 + Math.cos(a) * 84} y2={110 + Math.sin(a) * 84} stroke="#E3B04B" strokeWidth="2" />
         <circle cx="110" cy="110" r="4" fill="#E3B04B" />
         <text x="110" y="132" textAnchor="middle" fontSize="11" fill="#A8987A" fontFamily="Manrope">
-          {lang === 'ar' ? 'الآن' : 'now'} 21:40
+          {lang === 'ar' ? 'الآن' : 'now'} {nowS}
         </text>
         <style>{'.drawin{stroke-dasharray:60;stroke-dashoffset:60;animation:dr 1s .1s forwards}@keyframes dr{to{stroke-dashoffset:0}}@media (prefers-reduced-motion:reduce){.drawin{stroke-dasharray:none;stroke-dashoffset:0}}'}</style>
       </svg>

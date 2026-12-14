@@ -1,14 +1,20 @@
-/* Palms layout, shared by the Detect map and the 3D twin (same numbers as the prototype). */
-import { DATA } from '../data';
+/* Farm layout shared by the Detect map and the 3D twin.
+   By default it is the prototype's 12-row grid. Once palms are detected on the satellite
+   image, applyDetection() rebuilds it from the REAL palm positions and farm boundary,
+   scaled so the farm is 166 units wide in the twin (1 unit ≈ 1.27 m on the 210 m farm). */
+import { DATA, SATELLITE } from '../data';
+import type { Detection } from './palmDetect';
 
-export const SX = 4.4; // palm spacing along a row
-export const RO = 2.6; // row offset either side of a line
-export const LG = 11.5; // gap between irrigation lines
-export const PX = -80; // main pipe x
-export const EX = 79; // line end x
-export const PZ = -36; // pump z
-export const BX = 83; // boundary half-width
-export const BZ = 35; // boundary half-depth
+export const TWIN_W = 166;
+export const SX = 4.4; // palm spacing along a grid row (fallback layout)
+export const RO = 2.6; // grid row offset either side of a line (fallback layout)
+// These are live bindings: they change when the real farm is applied.
+export let BX = 83; // boundary half-width
+export let BZ = 35; // boundary half-depth
+export let LG = 11.5; // gap between irrigation lines
+export let PX = -80; // main pipe x
+export let EX = 79; // line end x
+export let PZ = -36; // pump z
 export const lineZ = (l: number) => (l - 3.5) * LG;
 
 let seed = 7;
@@ -30,46 +36,87 @@ export interface Palm {
   health: number;
 }
 
-/** 12 rows (2 per irrigation line); the palm count comes from the satellite detection. */
 export const ROWS = 12;
 export const PALMS: Palm[] = [];
-export let palmSpacing = SX;
 
-/** Lay out `count` palms on the twin's 12 rows. Refills PALMS in place and resets the PRNG. */
-export function layoutPalms(count: number) {
+/** Real satellite ground under the twin, in twin units (null = plain desert). */
+export let GROUND: null | { metresToUnits: number; imageCentre: [number, number] } = null;
+/** true once the twin follows the real detected farm */
+export let isRealFarm = false;
+
+function finish(points: { x: number; z: number }[]) {
   seed = 7;
   PALMS.length = 0;
+  const lineOfZ = (z: number) => Math.max(1, Math.min(6, Math.floor((z + BZ) / LG) + 1));
+  const zoneOf = (line: number) => DATA.zones.find(z => z.lines.includes(line))!;
+  const perZone: Record<number, number> = {};
+  points.forEach(p => {
+    const zid = zoneOf(lineOfZ(p.z)).id;
+    perZone[zid] = (perZone[zid] || 0) + 1;
+  });
+  // west → east, north → south, so the grow-in animation sweeps across the farm
+  points.forEach(p => {
+    const line = lineOfZ(p.z);
+    const zd = zoneOf(line);
+    const j = rnd();
+    PALMS.push({
+      i: PALMS.length,
+      id: 'P-' + String(PALMS.length + 1).padStart(3, '0'),
+      row: 2 * (line - 1) + (p.z > lineZ(line) ? 1 : 0),
+      line,
+      zone: zd.id,
+      x: p.x,
+      z: p.z,
+      h: 3.4 + rnd() * 1.4,
+      litres: Math.round((zd.litres / perZone[zd.id]) * (0.85 + j * 0.3)),
+      moist: +(zd.moisture + (rnd() - 0.5) * 5).toFixed(0),
+      ec: +(zd.ec + (rnd() - 0.5) * 0.8).toFixed(1),
+      health: Math.round(zd.health + (rnd() - 0.5) * 10),
+    });
+  });
+}
+
+function setBox(halfW: number, halfD: number) {
+  BX = halfW;
+  BZ = halfD;
+  LG = (2 * BZ) / 6;
+  PX = -BX + 3;
+  EX = BX - 4;
+  PZ = -BZ - 1;
+}
+
+/** Fallback: the prototype's 12-row grid with `count` palms. */
+export function layoutPalms(count: number) {
+  setBox(83, 35);
+  GROUND = null;
+  isRealFarm = false;
   const base = Math.floor(count / ROWS), extra = count % ROWS;
-  // spread the extra palms over the middle rows, as the prototype did (rows 3 and 10 were longer)
   const order = [2, 9, 5, 6, 0, 11, 3, 8, 1, 10, 4, 7];
   const rows = Array.from({ length: ROWS }, () => base);
   for (let k = 0; k < extra; k++) rows[order[k]]++;
-  const maxRow = Math.max(...rows);
-  palmSpacing = Math.min(SX, (2 * BX - 6) / Math.max(1, maxRow - 1));
+  const sp = Math.min(SX, (2 * BX - 6) / Math.max(1, Math.max(...rows) - 1));
+  const pts: { x: number; z: number }[] = [];
   rows.forEach((len, row) => {
     const line = Math.floor(row / 2) + 1;
-    const zd = DATA.zones.find(z => z.lines.includes(line))!;
-    const zoneRows = rows.filter((_, r) => zd.lines.includes(Math.floor(r / 2) + 1)).reduce((a, b) => a + b, 0);
-    for (let c = 0; c < len; c++) {
-      const x = (c - (len - 1) / 2) * palmSpacing;
-      const zl = lineZ(line);
-      const z = zl + (row % 2 ? RO : -RO);
-      const j = rnd();
-      PALMS.push({
-        i: PALMS.length,
-        id: 'P-' + String(PALMS.length + 1).padStart(3, '0'),
-        row,
-        line,
-        zone: zd.id,
-        x,
-        z,
-        h: 3.4 + rnd() * 1.4,
-        litres: Math.round((zd.litres / zoneRows) * (0.85 + j * 0.3)),
-        moist: +(zd.moisture + (rnd() - 0.5) * 5).toFixed(0),
-        ec: +(zd.ec + (rnd() - 0.5) * 0.8).toFixed(1),
-        health: Math.round(zd.health + (rnd() - 0.5) * 10),
-      });
-    }
+    for (let c = 0; c < len; c++) pts.push({ x: (c - (len - 1) / 2) * sp, z: lineZ(line) + (row % 2 ? RO : -RO) });
   });
+  finish(pts);
 }
+
+/** The real farm: palms where the satellite found them, boundary from the detection. */
+export function applyDetection(det: Detection) {
+  const { x0, x1, y0, y1 } = det.box;
+  const k = TWIN_W / (x1 - x0);
+  const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+  setBox(TWIN_W / 2, ((y1 - y0) * k) / 2);
+  GROUND = { metresToUnits: k, imageCentre: [-mx * k, -my * k] };
+  isRealFarm = true;
+  const pts = det.palms.map(p => ({ x: (p.x - mx) * k, z: (p.y - my) * k }));
+  pts.sort((a, b) => a.x - b.x || a.z - b.z);
+  finish(pts);
+}
+
+/** metres per image pixel at zoom 18 (for the ground texture size) */
+export const MPP18 = SATELLITE.metresPerPixel18;
+
 layoutPalms(DATA.farm.palms);

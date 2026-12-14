@@ -1,58 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { DATA, PLACES, SATELLITE, STC } from '../data';
 import { clamp, easeInOutCubic, reducedMotion } from '../lib/util';
-import { detectPalms, type Detection } from '../lib/palmDetect';
 import { bus } from '../lib/bus';
-import { go, setPalmCount, useApp, useT } from '../store';
+import { detection, detectionState, imageryFailed, imageryProgress, LEVELS, mppAt, onImagery, retryImagery, SZ } from '../lib/imagery';
+import { go, useApp, useT } from '../store';
 import { stopDemo } from '../demo';
-
-/* ------------------------------------------------------------------
-   Real imagery: one Esri image per zoom level, all centred on the farm.
-   Finer levels get a feathered edge so they blend into the coarser ones.
-   ------------------------------------------------------------------ */
-const SZ = SATELLITE.size;
-const mppAt = (z: number) => SATELLITE.metresPerPixel18 * 2 ** (18 - z);
-interface Level {
-  z: number;
-  img: HTMLImageElement;
-  ready: boolean;
-  soft: HTMLCanvasElement | null;
-}
-const LEVELS: Level[] = SATELLITE.levels.map(z => {
-  const img = new Image();
-  const L: Level = { z, img, ready: false, soft: null };
-  img.onload = () => {
-    const c = document.createElement('canvas');
-    c.width = c.height = SZ;
-    const g = c.getContext('2d')!;
-    g.drawImage(img, 0, 0);
-    g.globalCompositeOperation = 'destination-in';
-    const gr = g.createRadialGradient(SZ / 2, SZ / 2, SZ * 0.3, SZ / 2, SZ / 2, SZ * 0.5);
-    gr.addColorStop(0, 'rgba(0,0,0,1)');
-    gr.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = gr;
-    g.fillRect(0, 0, SZ, SZ);
-    L.soft = c;
-    L.ready = true;
-    if (z === 18) runDetection(img);
-    notify();
-  };
-  img.src = SATELLITE.src(z);
-  return L;
-});
-
-/* Palm detection runs once, on the real zoom-18 image, as soon as it loads. */
-let detection: Detection | null = null;
-function runDetection(img: HTMLImageElement) {
-  try {
-    detection = detectPalms(img, { mpp: SATELLITE.metresPerPixel18, searchHalf: [110, 90] });
-    console.info(`[Raiy] ${detection.palms.length} palms detected on ${detection.areaHa.toFixed(2)} ha in ${detection.ms.toFixed(0)} ms`);
-  } catch (e) {
-    console.error('[Raiy] palm detection failed', e);
-  }
-}
-const listeners = new Set<() => void>();
-const notify = () => listeners.forEach(f => f());
 
 /* Web Mercator offset (metres, x east / y south) of a place from the farm. */
 function placeMetres(lat: number, lon: number): [number, number] {
@@ -86,7 +38,10 @@ export function Detect() {
   const prev = useApp(s => s.prevScreen);
   const lang = useApp(s => s.lang);
   const [q, setQ] = useState(t('q'));
-  const [msg, setMsg] = useState<'' | 'scanning' | 'scanned' | 'locSim'>('');
+  const [msg, setMsg] = useState<'' | 'scanning' | 'scanned' | 'locSim' | 'searchDemo' | 'noPalms'>('');
+  const [progress, setProgress] = useState(imageryProgress());
+  const [failed, setFailed] = useState(imageryFailed());
+  const [moved, setMoved] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [done, setDone] = useState(false);
   const [ndviOn, setNdviOn] = useState(false);
@@ -104,7 +59,11 @@ export function Detect() {
     let scanT: number | null = null;
     let pendingScan = false;
     let isDone = false, ndvi = 0, ndviT = 0;
-    let bg: HTMLCanvasElement | null = null, bgKey = '', shade: HTMLCanvasElement | null = null, ndviC: HTMLCanvasElement | null = null;
+    let bg: HTMLCanvasElement | null = null, bgKey = '', shade: HTMLCanvasElement | null = null, ndviC: HTMLCanvasElement | null = null, ndviKey = '';
+    /* user pan / zoom on the farm view (after landing): scale and offset in device px */
+    const view = { k: 1, vx: 0, vy: 0 };
+    let interacting = 0;
+    const viewKey = () => `${view.k.toFixed(4)},${view.vx.toFixed(1)},${view.vy.toFixed(1)}`;
 
     const box = () => detection?.box ?? { x0: -105, y0: -80, x1: 105, y1: 80 };
     const bw = () => box().x1 - box().x0, bh = () => box().y1 - box().y0;
@@ -120,12 +79,12 @@ export function Detect() {
       const [l, r] = pads();
       return [l + (W - l - r) / 2, H * 0.56];
     };
-    /** metres → screen at a given metres-per-pixel */
-    const toV = (x: number, y: number, mpp: number) => {
+    /** metres → screen at a given metres-per-pixel (the zoom from space ignores the user view) */
+    const toV = (x: number, y: number, mpp: number, v = { k: 1, vx: 0, vy: 0 }) => {
       const [ox, oy] = C(), [mx, my] = mid();
-      return [ox + (x - mx) / mpp, oy + (y - my) / mpp];
+      return [ox + ((x - mx) * v.k) / mpp + v.vx, oy + ((y - my) * v.k) / mpp + v.vy];
     };
-    const toS = (x: number, y: number) => toV(x, y, 1 / sc());
+    const toS = (x: number, y: number) => toV(x, y, 1 / sc(), view);
     const lineY = (l: number) => box().y0 + (l - 0.5) * (bh() / 6);
     const lineOf = (y: number) => clamp(Math.floor((y - box().y0) / (bh() / 6)) + 1, 1, 6);
     const setC = (k: string, v: string | number) => {
@@ -141,10 +100,11 @@ export function Detect() {
     };
 
     /* real imagery at any scale: coarsest covering level, then finer ones feathered on top */
-    function drawImagery(g: CanvasRenderingContext2D, mpp: number) {
+    function drawImagery(g: CanvasRenderingContext2D, mppIn: number, v = { k: 1, vx: 0, vy: 0 }) {
       g.fillStyle = '#0f1a24';
       g.fillRect(0, 0, W, H);
-      const [ix, iy] = toV(0, 0, mpp); // image centre on screen
+      const mpp = mppIn / v.k;
+      const [ix, iy] = toV(0, 0, mppIn, v); // image centre on screen
       const need = Math.max(Math.hypot(ix, iy), Math.hypot(W - ix, iy), Math.hypot(ix, H - iy), Math.hypot(W - ix, H - iy));
       let base = LEVELS[0];
       for (const L of LEVELS) if (L.ready && (SZ / 2) * (mppAt(L.z) / mpp) >= need) base = L;
@@ -168,13 +128,15 @@ export function Detect() {
       g.fillStyle = v;
       g.fillRect(0, 0, W, H);
     }
-    const readyKey = () => LEVELS.map(l => +l.ready).join('') + (detection ? 'd' : '');
+    const readyKey = () => LEVELS.map(l => +l.ready).join('') + (detection ? 'd' : '') + viewKey();
     function makeBg() {
-      bg = document.createElement('canvas');
-      bg.width = W;
-      bg.height = H;
+      if (!bg) {
+        bg = document.createElement('canvas');
+        bg.width = W;
+        bg.height = H;
+      }
       const g = bg.getContext('2d')!;
-      drawImagery(g, 1 / sc());
+      drawImagery(g, 1 / sc(), view);
       g.drawImage(shade!, 0, 0);
       bgKey = readyKey();
     }
@@ -185,8 +147,9 @@ export function Detect() {
       ndviC.width = W;
       ndviC.height = H;
       const g = ndviC.getContext('2d')!;
-      const s = sc();
-      g.filter = `blur(${5 * dpr}px)`;
+      const s = sc() * view.k;
+      ndviKey = viewKey() + (interacting ? 'i' : '');
+      g.filter = interacting ? 'none' : `blur(${5 * dpr}px)`; // the blur is too slow to redo while dragging
       (detection?.palms ?? []).forEach((p, i) => {
         const z = DATA.zones.find(zz => zz.lines.includes(lineOf(p.y)))!;
         let col = STC[z.status];
@@ -201,7 +164,7 @@ export function Detect() {
         g.fill();
       });
       // dry patch
-      const [dx, dy] = toS(box().x0 + bw() * 0.71, lineY(4));
+      const [dx, dy] = toS(box().x0 + bw() * 0.71, lineY(4)); // s already includes the user zoom
       g.fillStyle = STC.salt;
       g.globalAlpha = 0.6;
       g.beginPath();
@@ -279,13 +242,14 @@ export function Detect() {
     function frame(tm: number) {
       if (!W) rs();
       if (!shade) makeShade();
-      const s = sc();
+      if (interacting && tm - interacting > 220) interacting = 0;
+      const s = sc() * view.k;
 
       // 1. zoom from space down to the farm
       if (zoomT != null) {
         const k = clamp((tm - zoomT - 700) / (ZOOM_MS - 700), 0, 1);
         const e = easeInOutCubic(k);
-        const m0 = 2.6e6 / W, m1 = 1 / s;
+        const m0 = 2.6e6 / W, m1 = 1 / sc();
         const mpp = Math.exp(Math.log(m0) + (Math.log(m1) - Math.log(m0)) * e);
         drawImagery(cx, mpp);
         cx.drawImage(shade!, 0, 0);
@@ -302,6 +266,10 @@ export function Detect() {
         pendingScan = false;
         isDone = false;
         scanT = tm;
+      } else if (pendingScan && detectionState === 'failed') {
+        pendingScan = false;
+        setScanning(false);
+        setMsg('noPalms');
       }
       const st = scanT != null ? clamp((tm - scanT) / (rm ? 1500 : SCAN_MS), 0, 1) : isDone ? 1 : 0;
       const palms = detection?.palms ?? [];
@@ -309,7 +277,7 @@ export function Detect() {
 
       ndvi += (ndviT - ndvi) * (rm ? 1 : 0.08);
       if (ndvi > 0.01 && detection) {
-        if (!ndviC) makeNdvi();
+        if (!ndviC || ndviKey !== viewKey() + (interacting ? 'i' : '')) makeNdvi();
         cx.globalAlpha = ndvi * 0.85;
         cx.drawImage(ndviC!, 0, 0);
         cx.globalAlpha = 1;
@@ -436,7 +404,6 @@ export function Detect() {
       if (scanT != null && st >= 1) {
         scanT = null;
         isDone = true;
-        setPalmCount(palms.length);
         useApp.setState({ scanned: true });
         setDone(true);
         setScanning(false);
@@ -455,11 +422,70 @@ export function Detect() {
       bg = null;
       ndviC = null;
     };
-    listeners.add(onData);
+    const offData = onImagery(() => {
+      onData();
+      setProgress(imageryProgress());
+      setFailed(imageryFailed());
+    });
+
+    /* pan and zoom the real farm view: wheel / pinch-zoom, drag, double-click to reset */
+    const ready = () => zoomT == null;
+    const changed = () => {
+      interacting = performance.now();
+      setMoved(view.k !== 1 || view.vx !== 0 || view.vy !== 0);
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (!ready()) return;
+      e.preventDefault();
+      const r = cv.getBoundingClientRect();
+      const px = (e.clientX - r.left) * dpr, py = (e.clientY - r.top) * dpr;
+      const k1 = clamp(view.k * Math.exp(-e.deltaY * 0.0015), 0.5, 6);
+      const f = k1 / view.k;
+      const [ox, oy] = C();
+      // keep the point under the cursor fixed
+      view.vx = px - ox - (px - ox - view.vx) * f;
+      view.vy = py - oy - (py - oy - view.vy) * f;
+      view.k = k1;
+      changed();
+    };
+    let drag: null | { x: number; y: number; vx: number; vy: number } = null;
+    const onDown = (e: PointerEvent) => {
+      if (!ready()) return;
+      drag = { x: e.clientX, y: e.clientY, vx: view.vx, vy: view.vy };
+      cv.setPointerCapture(e.pointerId);
+      cv.style.cursor = 'grabbing';
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!drag) return;
+      view.vx = drag.vx + (e.clientX - drag.x) * dpr;
+      view.vy = drag.vy + (e.clientY - drag.y) * dpr;
+      changed();
+    };
+    const onUp = () => {
+      drag = null;
+      cv.style.cursor = 'grab';
+    };
+    const resetView = () => {
+      view.k = 1;
+      view.vx = view.vy = 0;
+      changed();
+    };
+    cv.style.cursor = 'grab';
+    cv.style.touchAction = 'none';
+    cv.addEventListener('wheel', onWheel, { passive: false });
+    cv.addEventListener('pointerdown', onDown);
+    cv.addEventListener('pointermove', onMove);
+    cv.addEventListener('pointerup', onUp);
+    cv.addEventListener('pointercancel', onUp);
+    cv.addEventListener('dblclick', resetView);
+    bus.resetMapView = resetView;
 
     api.current = {
       enter(zoom) {
         rs();
+        view.k = 1;
+        view.vx = view.vy = 0;
+        setMoved(false);
         zoomT = zoom && !rm ? performance.now() : null;
         cancelAnimationFrame(raf);
         raf = requestAnimationFrame(frame);
@@ -499,7 +525,14 @@ export function Detect() {
     return () => {
       cancelAnimationFrame(raf);
       removeEventListener('resize', onResize);
-      listeners.delete(onData);
+      offData();
+      cv.removeEventListener('wheel', onWheel);
+      cv.removeEventListener('pointerdown', onDown);
+      cv.removeEventListener('pointermove', onMove);
+      cv.removeEventListener('pointerup', onUp);
+      cv.removeEventListener('pointercancel', onUp);
+      cv.removeEventListener('dblclick', resetView);
+      bus.resetMapView = null;
       bus.scan = bus.resetMap = bus.setNdvi = null;
     };
   }, []);
@@ -512,6 +545,9 @@ export function Detect() {
   const scan = () => {
     stopDemo();
     api.current?.scan();
+    // the demo has one real farm: say so when someone searches for another place
+    const query = q.trim().toLowerCase();
+    if (query && !/liwa|ليوا|dhafra|ظفرة/.test(query)) setTimeout(() => setMsg('searchDemo'), 50);
   };
   const useLoc = () => {
     stopDemo();
@@ -534,6 +570,18 @@ export function Detect() {
         <canvas id="map" ref={cvRef} />
       </div>
       <div className="attrib">{SATELLITE.attribution}</div>
+      {progress < 1 && !failed && (
+        <div className="loadchip" role="status">
+          <span className="spin" aria-hidden="true" />
+          {t('loadingSat')} <b className="num">{Math.round(progress * 100)}%</b>
+        </div>
+      )}
+      {screen === 'detect' && (
+        <div className="maphint">
+          <span className="hint">{t('mapHint')}</span>
+          {moved && <button className="btn ghost sm" onClick={() => bus.resetMapView?.()}>{t('resetView')}</button>}
+        </div>
+      )}
       <div className="dpanel">
         <div className="panel" style={{ display: 'grid', gap: 12 }}>
           <div className="eyebrow">{t('step2')}</div>
@@ -545,7 +593,13 @@ export function Detect() {
             <button className="btn green sm" disabled={scanning} onClick={scan}>{t('scan')}</button>
             <button className="btn ghost sm" onClick={useLoc}>{t('useLoc')}</button>
           </div>
-          <div className="scanmsg">{msg ? t(msg) : ''}</div>
+          <div className="scanmsg" role="status">{msg ? t(msg) : ''}</div>
+          {failed && (
+            <div className="errrow" role="alert">
+              <span>{t('satFailed')}</span>
+              <button className="btn ghost sm" onClick={retryImagery}>{t('retry')}</button>
+            </div>
+          )}
         </div>
         <div className="panel" style={{ display: 'grid', gap: 12 }}>
           <div className="counters">

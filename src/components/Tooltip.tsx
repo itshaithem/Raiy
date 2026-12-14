@@ -3,13 +3,14 @@ import { create } from 'zustand';
 import { DATA } from '../data';
 import { PALMS } from '../lib/layout';
 import { ecColor, fmt } from '../lib/util';
-import { useApp, useT, valveFlow } from '../store';
+import { linePalms, useApp, useT, valveFlow } from '../store';
 
-type Tip = { kind: 'palm' | 'valve' | null; id: number; x: number; y: number };
+type Tip = { kind: 'palm' | 'valve' | 'palmValve' | null; id: number; x: number; y: number };
 const useTip = create<Tip>(() => ({ kind: null, id: 0, x: 0, y: 0 }));
 
 export const showPalmTip = (id: number, x: number, y: number) => useTip.setState({ kind: 'palm', id, x, y });
 export const showValveTip = (id: number, x: number, y: number) => useTip.setState({ kind: 'valve', id, x, y });
+export const showPalmValveTip = (id: number, x: number, y: number) => useTip.setState({ kind: 'palmValve', id, x, y });
 export const hideTip = () => useTip.getState().kind && useTip.setState({ kind: null });
 
 export function Tooltip() {
@@ -49,7 +50,24 @@ export function Tooltip() {
           <span>{t('moisture')}</span><span>{p.moist}%</span>
           <span>{t('salinity')}</span><span style={{ color: ecColor(p.ec) }}>{p.ec} dS/m</span>
           <span>{t('healthS')}</span><span>{p.health} / 100</span>
+          <span>{t('palmValve')}</span>
+          <span style={{ color: app.palmValves[p.i] === false ? 'var(--coral)' : 'var(--water)' }}>{app.palmValves[p.i] === false ? t('closed') : t('open')}</span>
         </div>
+      </>
+    );
+  } else if (tip.kind === 'palmValve') {
+    const p = PALMS[tip.id], o = app.palmValves[p.i] !== false;
+    body = (
+      <>
+        <div className="tiph">
+          <b>{t('palmValve')} · {p.id}</b>
+          <span className={'chip ' + (o ? 'c-water' : 'c-salt')}>{o ? t('open') : t('closed')}</span>
+        </div>
+        <div className="kv">
+          <span>{t('line')}</span><span>{t('line')} {p.line} · V{p.line}</span>
+          <span>{t('zone')}</span><span>{t('zone')} {p.zone}</span>
+        </div>
+        <div style={{ marginTop: 8, fontSize: 12, color: 'var(--gold)' }}>{t('clickToggle')}</div>
       </>
     );
   } else if (tip.kind === 'valve') {
@@ -64,6 +82,7 @@ export function Tooltip() {
           <span>{t('line')}</span><span>{t('line')} {v.line}</span>
           <span>{t('zone')}</span><span>{t('zone')} {v.zone}</span>
           <span>Flow</span><span style={{ color: 'var(--water)' }}>{valveFlow(tip.id, app).toFixed(1)} L/min</span>
+          <span>{t('palmValves')}</span><span>{(() => { const c = linePalms(v.line, app); return `${c.open} / ${c.all}`; })()}</span>
         </div>
         <div style={{ marginTop: 8, fontSize: 12, color: 'var(--gold)' }}>{t('clickToggle')}</div>
       </>

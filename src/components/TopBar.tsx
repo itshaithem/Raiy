@@ -27,6 +27,9 @@ export function TopBar() {
           <i />
           <span>{lang === 'ar' ? badgeAr : badge}</span>
         </span>
+        <button className={'btn ghost sm' + (screen === 'hardware' ? ' on' : '')} id="hwBtn" aria-pressed={screen === 'hardware'} onClick={() => { stopDemo(); go('hardware'); }}>
+          ⚙<span>{t('hardware')}</span>
+        </button>
         <button className="btn ghost sm" id="lang" onClick={toggleLang}>
           {lang === 'ar' ? 'English' : 'العربية'}
         </button>
