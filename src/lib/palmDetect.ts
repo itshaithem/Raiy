@@ -55,16 +55,20 @@ function boxBlur(src: Float32Array, w: number, h: number, r: number) {
   return out;
 }
 
+/** Browser entry: reads the pixels of a loaded image. */
 export function detectPalms(img: HTMLImageElement, o: DetectOptions): Detection {
-  const t0 = performance.now();
   const w = img.naturalWidth, h = img.naturalHeight;
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const g = c.getContext('2d', { willReadFrequently: true })!;
   g.drawImage(img, 0, 0);
-  const d = g.getImageData(0, 0, w, h).data;
+  return detectPalmsInPixels(g.getImageData(0, 0, w, h).data, w, h, o);
+}
 
+/** Works on raw RGBA pixels, so it also runs in Node (scripts/export-diagrams.ts). */
+export function detectPalmsInPixels(d: Uint8ClampedArray | Uint8Array, w: number, h: number, o: DetectOptions): Detection {
+  const t0 = performance.now();
   // 1. darkness × greenness
   const sc = new Float32Array(w * h);
   for (let i = 0, p = 0; i < sc.length; i++, p += 4) {

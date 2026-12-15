@@ -45,6 +45,14 @@ npm run build    # static build in dist/ (Vercel, Netlify, any static host)
 - **Palm valves:** every palm has its own small valve on the drip line. Toggle it from the palm's side panel or by clicking it in 3D, or open/close a whole line from the zone panel. A closed palm gets no water, and its line's flow drops.
 - **Hardware page** (⚙ Hardware in the top bar): illustrated field kit and how water and data move. `npm run hardware` exports the illustrations to `docs/hardware/*.png`.
 
+## Diagrams for presenting
+
+- `docs/system/workflow.png`: how Raiy works, from the well to every palm. It shows the water path, sense and control, and the five app steps.
+- `docs/system/farm-map.png`: the real farm from above, with every detected palm, its valve and drip tube, the lines, line valves, zones, soil probes, pump, controller and alerts.
+- `docs/hardware/all-hardware.png`: all the field hardware in one image.
+
+Regenerate them with `npm run diagrams` and `npm run hardware`. The map uses `docs/system/detection.json`, the palms exactly as the app detects them in the browser.
+
 ## Live data from an ESP32
 
 Copy `.env.example` to `.env` and set `VITE_ESP32_URL`. With no URL, the app runs on demo data. The top bar shows **Demo data**, **Connecting…** or **Live data**. If no reading arrives for 15 s, the app falls back to demo data and keeps reconnecting.
