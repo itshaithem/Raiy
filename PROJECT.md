@@ -47,7 +47,7 @@ npm run build    # static build in dist/ (Vercel, Netlify, any static host)
 
 ## Diagrams for presenting
 
-- `docs/system/workflow.png`: how Raiy works, from the well to every palm. It shows the water path, sense and control, and the five app steps.
+- `docs/system/workflow.png`: how Raiy works, from the well to every palm. It shows the water path and the sense-and-control layer.
 - `docs/system/farm-map.png`: the real farm from above, with every detected palm, its valve and drip tube, the lines, line valves, zones, soil probes, pump, controller and alerts.
 - `docs/hardware/all-hardware.png`: all the field hardware in one image.
 

@@ -1,5 +1,5 @@
 // Presentation diagrams for explaining Raiy, written to docs/system/:
-//   workflow.png  — how water and data move, from the well to every palm and into the app
+//   workflow.png  — how water and data move, from the well to every palm (water path + sense & control)
 //   farm-map.png  — the real Liwa farm from above: palms, palm valves, lines, zones, equipment
 // The farm map uses the palms the app detects on the real satellite image (docs/system/detection.json).
 // Run: npm run diagrams
@@ -36,7 +36,7 @@ const arrowDefs = `<defs>
 /* 1. System workflow                                                 */
 /* ------------------------------------------------------------------ */
 function workflow() {
-  const Wd = 1920, Hd = 1080;
+  const Wd = 1920, Hd = 760;
   let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${Wd}" height="${Hd}" viewBox="0 0 ${Wd} ${Hd}">${arrowDefs}<rect width="${Wd}" height="${Hd}" fill="url(#bgg)"/>`;
   // title
   s += text(44, 70, 'How Raiy works', 44, C.sand, 800);
@@ -129,31 +129,8 @@ function workflow() {
   s += `<path d="M${cx0 + 400} ${yB + 20} H ${nodeX} V ${cy + 270}" stroke="${C.gold}" stroke-width="3" stroke-dasharray="7 6" fill="none" marker-end="url(#ag)"/>`;
   s += text(nodeX + 12, yB + 12, 'open / close: lines and single palms', 13, C.gold, 700);
 
-  /* C. app */
-  const yC = 712;
-  s += band(yC, 300, '3', 'RAIY APP · WEB + PHONE', C.fresh);
-  s += `<path d="M${cx0 + 260} ${yB + 192} V ${yC + 52}" stroke="${C.water}" stroke-width="3" marker-end="url(#aw)" marker-start="url(#aw)"/>`;
-  s += text(cx0 + 272, yC - 2, 'live data ↑  ·  commands ↓   (Wi-Fi / 4G, MQTT)', 13, C.water, 700);
-  const steps: [string, string, string, string][] = [
-    ['Find the farm', 'Zoom from space to the real', 'farm in Liwa on satellite imagery', 'Esri World Imagery'],
-    ['Detect palms', 'Every crown found automatically,', 'then the boundary and the lines', '528 palms · 3.4 ha'],
-    ['3D digital twin', 'Every palm, line and valve,', 'with water flowing in real time', 'click any palm'],
-    ['Control + Smart mode', 'Open a line or a single palm.', 'AI plans water and salt flushes', 'flush Zone 3 at 02:00'],
-    ['Insights', 'Water saved, salinity by zone,', 'leaks located in one tap', '31% less water'],
-  ];
-  const sw = 344, sg = 28;
-  steps.forEach(([title, l1, l2, kpi], i) => {
-    const x = 52 + i * (sw + sg), y = yC + 58;
-    s += `<rect x="${x}" y="${y}" width="${sw}" height="214" rx="16" fill="${C.raised}" stroke="${C.line}"/>`;
-    s += `<circle cx="${x + 38}" cy="${y + 40}" r="20" fill="${C.gold}"/>` + text(x + 38, y + 47, String(i + 1), 20, C.night, 800, 'middle');
-    s += text(x + 70, y + 48, title, 22, C.sand, 800);
-    s += text(x + 22, y + 98, l1, 15.5, C.muted, 500) + text(x + 22, y + 122, l2, 15.5, C.muted, 500);
-    s += `<rect x="${x + 22}" y="${y + 148}" width="${sw - 44}" height="44" rx="22" fill="rgba(43,196,208,.12)" stroke="${C.water}" stroke-opacity=".6"/>`;
-    s += text(x + sw / 2, y + 177, kpi, 17, C.water, 800, 'middle');
-    if (i < steps.length - 1) s += `<path d="M${x + sw + 3} ${y + 107} H ${x + sw + sg - 3}" stroke="${C.gold}" stroke-width="4" marker-end="url(#ag)"/>`;
-  });
-  s += text(1876, 1052, 'Raiy · ري · Every drop, every palm.', 15, C.muted, 600, 'end');
-  s += text(44, 1052, 'Loop: sense → decide → act → learn. Hardware shown as generic part types.', 15, C.muted, 500);
+  s += text(1876, Hd - 24, 'Raiy · ري · Every drop, every palm.', 15, C.muted, 600, 'end');
+  s += text(44, Hd - 24, 'Loop: sense → decide → act → learn. Hardware shown as generic part types.', 15, C.muted, 500);
   s += '</svg>';
   render(s, 'workflow.png');
   writeFileSync(resolve(out, 'workflow.svg'), s);
