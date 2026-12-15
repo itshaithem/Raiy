@@ -26,7 +26,6 @@ Raiy finds a real farm on satellite imagery, detects every palm, turns the farm 
 - [Design system](#design-system)
 - [Quality and accessibility](#quality-and-accessibility)
 - [Diagrams for presenting](#diagrams-for-presenting)
-- [Data, imagery and honest limits](#data-imagery-and-honest-limits)
 - [Original handoff](#original-handoff)
 
 ---
@@ -230,15 +229,6 @@ Follows `design-system/README.md`: Night theme by default, one gold call-to-acti
 | `docs/hardware/all-hardware.png` | All the field hardware on one image (single devices: `docs/hardware/*.png`) |
 
 Regenerate with `npm run diagrams` and `npm run hardware`. The farm map uses `docs/system/detection.json`, the palms exactly as the app detects them in the browser.
-
-## Data, imagery and honest limits
-
-- **Demo data.** Without an ESP32 connected, sensor readings, litres, weekly figures, salinity history and alerts are sample data for one Liwa farm (`src/data/mock.ts`). The palm positions and farm boundary are real, detected from the satellite image.
-- **Weather.** The AI planner uses a fixed sample summer forecast for Liwa; a live version would read a weather service.
-- **Planner.** It's a transparent, formula-based model (FAO-style crop water need and leaching requirement), not a trained machine-learning model.
-- **Pipes and sensors.** Positions of lines, nodes, probes and the pump are a planned layout; only the palms come from the satellite.
-- **Imagery.** Esri World Imagery, credited on screen (*Esri, Maxar, Earthstar Geographics, and the GIS User Community*). Check Esri's terms of use before a commercial or production deployment.
-- **Litres counter.** As in the original prototype, "litres today" grows at the valve's L/min rate per second while a valve is open, so the numbers move visibly during the demo.
 
 ## Original handoff
 
