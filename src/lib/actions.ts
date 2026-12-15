@@ -1,8 +1,8 @@
 /* UI actions that also move the 3D camera (shared by panels, the 3D scene and the demo). */
 import { DATA } from '../data';
-import { lineZ, PALMS } from './layout';
+import { lineZ, PALMS, PX } from './layout';
 import { flyTo } from './bus';
-import { closeSide, go, selectPalm, selectZone, useApp } from '../store';
+import { closeSide, go, selectPalm, selectValve, selectZone, useApp } from '../store';
 
 export function selectPalmFly(i: number) {
   const p = PALMS[i];
@@ -23,4 +23,11 @@ export function locateLeak() {
   if (!wasControl) go('control');
   closeSide();
   setTimeout(() => flyTo([24, 16, lineZ(2) - 18], [12, 0, lineZ(2)], 1600), wasControl ? 0 : 300);
+}
+
+/** Open the line valve's detail card and fly to it. */
+export function selectValveFly(id: number) {
+  selectValve(id);
+  const z = lineZ(DATA.valves[id - 1].line);
+  flyTo([PX - 30, 26, z + 38], [PX + 22, 0, z], 1300);
 }

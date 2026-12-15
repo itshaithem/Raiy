@@ -45,6 +45,11 @@ npm run build    # static build in dist/ (Vercel, Netlify, any static host)
 - **Palm valves:** every palm has its own small valve on the drip line. Toggle it from the palm's side panel or by clicking it in 3D, or open/close a whole line from the zone panel. A closed palm gets no water, and its line's flow drops.
 - **Hardware page** (⚙ Hardware in the top bar): illustrated field kit and how water and data move. `npm run hardware` exports the illustrations to `docs/hardware/*.png`.
 
+## Valve details and the AI planner
+
+- **Click any valve** to open its water card. Line valves V1–V6 (in 3D or the valve list) show litres today against target, flow, pressure, open palm valves, a 24-hour flow chart, litres per palm, the next run, and timed runs (15, 30 or 60 min). A palm or palm valve shows that palm's litres against target, drip rate, last and next watering, and a 7-day history.
+- **Smart mode → "See tonight's AI plan"** (`src/lib/planner.ts`): an explainable planner that works out tonight's watering for every zone from the forecast (ET₀), soil moisture, root-zone salinity (FAO-29 leaching requirement), palm stress, open palm valves and pump capacity. It packs the runs into the cool night (22:00–06:00), driest and saltiest zones first, and shows why each zone gets its water. Pick a goal (save water / balanced / best yield), then **Apply plan** to put the runs on the schedule dial.
+
 ## Diagrams for presenting
 
 - `docs/system/workflow.png`: how Raiy works, from the well to every palm. It shows the water path and the sense-and-control layer.

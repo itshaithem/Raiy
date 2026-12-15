@@ -84,7 +84,7 @@ export function Tooltip() {
           <span>Flow</span><span style={{ color: 'var(--water)' }}>{valveFlow(tip.id, app).toFixed(1)} L/min</span>
           <span>{t('palmValves')}</span><span>{(() => { const c = linePalms(v.line, app); return `${c.open} / ${c.all}`; })()}</span>
         </div>
-        <div style={{ marginTop: 8, fontSize: 12, color: 'var(--gold)' }}>{t('clickToggle')}</div>
+        <div style={{ marginTop: 8, fontSize: 12, color: 'var(--gold)' }}>{t('clickDetails')}</div>
       </>
     );
   }

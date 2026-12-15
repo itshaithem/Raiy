@@ -226,3 +226,58 @@ body[data-screen=hardware] #stage{opacity:0}
 .hwbody .spec{font-size:13px;color:var(--muted)}
 #hwBtn span{margin-inline-start:2px}
 @media(max-width:760px){#hwBtn span{display:none}}
+/* detail cards */
+#side{width:min(340px,calc(100% - 32px));max-height:calc(100% - 200px);overflow:auto;gap:14px}
+body.demo #side{max-height:calc(100% - 300px)}
+.vhero{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px;align-items:center}
+.vside{display:grid;gap:8px}
+.stat{background:var(--raised);border-radius:10px;padding:7px 10px}
+.stat b{display:block;font-size:19px;line-height:24px;font-weight:800}
+.stat small{font-size:11px;color:var(--muted);font-weight:600}
+.ring{position:relative;flex:none}
+.ring svg{display:block}
+.ringfill{transition:stroke-dashoffset .8s var(--ease),stroke .3s}
+.ringv{position:absolute;inset:0;display:grid;place-content:center;text-align:center;line-height:1.1}
+.ringv b{font-size:26px;font-weight:800;color:var(--water);text-shadow:0 0 14px rgba(43,196,208,.45)}
+.ringv span{font-size:11px;color:var(--muted);font-weight:600}
+.ringv i{font-style:normal;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-top:3px}
+.vctl{padding:10px 12px;border-radius:12px;background:var(--raised);border:1px solid var(--line)}
+.runfor{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.runfor .btn{height:28px;padding:0 10px;font-size:12px}
+.vsec{display:grid;gap:6px;padding-top:12px;border-top:1px solid var(--gline)}
+.flow24,.bars{width:100%;height:auto;display:block}
+.zrow{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:8px 10px;border-radius:12px;background:var(--raised)}
+.zlink,.vopen{display:flex;align-items:center;gap:10px;background:none;border:0;padding:0;text-align:start;cursor:pointer;color:inherit;font:inherit;flex:1;min-width:0}
+.zlink:hover b,.vopen:hover .inf>div:first-child{color:var(--gold)}
+.zlink:focus-visible,.vopen:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:8px}
+.valve{border:1px solid transparent}
+.valve.sel{border-color:var(--gline)}
+/* AI planner */
+.aibtn{width:100%;border-color:var(--gline);color:var(--gold)}
+.aibtn:hover{box-shadow:0 0 18px rgba(227,176,75,.25)}
+.aichip{cursor:pointer;background:transparent}
+.aiback{position:fixed;inset:0;z-index:35;background:rgba(10,8,6,.55);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);display:grid;place-items:center;padding:80px 16px 16px;animation:rin .3s var(--ease)}
+.aiplan{width:min(900px,100%);max-height:calc(100vh - 100px);overflow:auto;display:grid;gap:16px;padding:24px}
+.aiinputs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.aigoal{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.aikpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.aikpis>div{background:var(--raised);border-radius:12px;padding:10px 14px}
+.aikpis b{display:block;font-size:24px;font-weight:800;line-height:30px}
+.aitl{display:grid;gap:12px;padding:14px;border-radius:14px;background:rgba(20,17,13,.5);border:1px solid var(--line)}
+.aiaxis{position:relative;height:16px;margin-inline-start:150px;font-size:11px;color:var(--muted)}
+.aiaxis span{position:absolute;transform:translateX(-50%)}
+html[dir=rtl] .aiaxis span{transform:translateX(50%)}
+.airow{display:grid;grid-template-columns:140px minmax(0,1fr);column-gap:10px;row-gap:6px;align-items:center}
+.ailabel{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.aitrack{position:relative;height:30px;border-radius:8px;background:repeating-linear-gradient(90deg,rgba(233,216,180,.05) 0 1px,transparent 1px 25%)}
+.aibar{position:absolute;top:3px;bottom:3px;border-radius:6px;display:flex;align-items:center;padding:0 8px;overflow:hidden;transition:inset-inline-start .5s var(--ease),width .5s var(--ease)}
+.aibar span{font-size:11.5px;font-weight:800;color:var(--night);white-space:nowrap}
+.aiwhy{grid-column:2;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.aiamt{font-size:13px;font-weight:700;color:var(--water);margin-inline-end:4px}
+.why{font-size:11.5px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.why.up b{color:var(--amber)}.why.down b{color:var(--fresh)}
+.aiload{display:flex;align-items:flex-end;gap:1px;height:40px;background:none}
+.aiload i{flex:1;border-radius:2px 2px 0 0;opacity:.85}
+.aihow{margin:0;font-size:12.5px;line-height:19px;color:var(--muted)}
+.aiact{display:flex;justify-content:flex-end;gap:8px;align-items:center;flex-wrap:wrap}
+@media(max-width:760px){.aikpis{grid-template-columns:1fr 1fr}.airow{grid-template-columns:1fr}.aiwhy{grid-column:1}.aiaxis{margin-inline-start:0}}

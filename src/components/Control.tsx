@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { DATA, STC, ZCOL } from '../data';
 import { clamp, fmt } from '../lib/util';
-import { selectZoneFly } from '../lib/actions';
-import { acceptFlush, linePalms, mainFlow, pumpRunning, setSmart, setValve, toggleEdit, undoFlush, useApp, useT, valveFlow } from '../store';
+import { selectValveFly, selectZoneFly } from '../lib/actions';
+import { acceptFlush, openAiPlan, linePalms, mainFlow, pumpRunning, setSmart, setValve, toggleEdit, undoFlush, useApp, useT, valveFlow } from '../store';
 import { stateWord, ValveSwitch } from './SidePanel';
+import { zoneWindows } from '../lib/water';
 import { stopDemo } from '../demo';
 
 export function Control() {
@@ -46,13 +47,15 @@ function ValvePanel() {
               const pend = s.pending['v' + v.id];
               const c = linePalms(v.line, s);
               return (
-                <div key={v.id} className="valve">
+                <div key={v.id} className={'valve' + (s.selValve === v.id ? ' sel' : '')}>
+                  <button className="vopen" aria-label={`${t('details')} V${v.id}`} onClick={() => { stopDemo(); selectValveFly(v.id); }}>
                   <span className={'vid' + (o ? ' o' : '')}>V{v.id}</span>
                   <div className="inf">
                     <div style={{ fontWeight: 700, fontSize: 13.5 }}>{t('line')} {v.line}</div>
                     <div className="mt num"><span className="fl">{valveFlow(v.id, s).toFixed(1)} L/min</span></div>
                     <div className={'pvn num' + (c.open < c.all ? ' closed' : '')}>{c.open}/{c.all} {t('palmValves')}</div>
                   </div>
+                  </button>
                   <span className={'st' + (pend != null ? ' pend' : o ? ' o' : '')}>{stateWord(t, o, pend)}</span>
                   <ValveSwitch on={o} pending={pend} label={`${t('valveL')} V${v.id}`} onToggle={() => setValve(v.id, !o)} />
                 </div>
@@ -70,6 +73,11 @@ function ValvePanel() {
         <button className="sw goldsw" role="switch" aria-checked={s.smart} aria-label={t('smart')} onClick={() => { stopDemo(); setSmart(!s.smart); }} />
       </div>
       <Reco />
+      {s.smart && (
+        <button className="btn ghost sm aibtn" onClick={() => { stopDemo(); openAiPlan(); }}>
+          ✦ {t('aiOpenBtn')}
+        </button>
+      )}
     </div>
   );
 }
@@ -116,6 +124,7 @@ function arcPath(a0: number, a1: number, r: number, cx = 110, cy = 110) {
 
 function SchedulePanel() {
   const t = useT();
+  const app = useApp();
   const lang = useApp(s => s.lang);
   const flush = useApp(s => s.flush);
   const editing = useApp(s => s.editing);
@@ -130,7 +139,11 @@ function SchedulePanel() {
     <>
       <div className="ph" style={{ marginBottom: 6 }}>
         <h3>{t('schedule')}</h3>
-        <span className="eyebrow">{t('h24')}</span>
+        {app.aiPlan ? (
+          <button className="chip c-water aichip" onClick={() => openAiPlan()}>✦ {t('aiOnDial')}</button>
+        ) : (
+          <span className="eyebrow">{t('h24')}</span>
+        )}
       </div>
       <svg id="dial" viewBox="0 0 220 220" aria-label="24-hour irrigation schedule">
         <path d={arcPath(19, 24, 70)} stroke="rgba(43,60,110,.28)" strokeWidth="40" fill="none" />
@@ -151,7 +164,7 @@ function SchedulePanel() {
             </g>
           );
         })}
-        {DATA.zones.map((z, i) => z.sched.map(([s0, s1], j) => <path key={`${i}-${j}`} d={arcPath(s0, s1, 78 - i * 8)} stroke={ZCOL[i]} strokeWidth="5" strokeLinecap="round" fill="none" />))}
+        {DATA.zones.map((z, i) => zoneWindows(z.id, app).map(([s0, s1], j) => <path key={`${i}-${j}-${s0}`} d={arcPath(s0, s1, 78 - i * 8)} stroke={ZCOL[i]} strokeWidth="5" strokeLinecap="round" fill="none" />))}
         {flush && <path key={flushStart} className="drawin" d={arcPath(flushStart, flushStart + 20 / 60 + 0.15, 78 - 2 * 8)} stroke="#2BC4D0" strokeWidth="7" strokeLinecap="round" fill="none" style={{ filter: 'drop-shadow(0 0 4px #2BC4D0)' }} />}
         <line x1="110" y1="110" x2={110 + Math.cos(a) * 84} y2={110 + Math.sin(a) * 84} stroke="#E3B04B" strokeWidth="2" />
         <circle cx="110" cy="110" r="4" fill="#E3B04B" />

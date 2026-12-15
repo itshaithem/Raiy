@@ -36,6 +36,14 @@ export interface AppState {
   night: boolean;
   selZone: number;
   selPalm: number | null;
+  /** line valve whose detail card is open */
+  selValve: number | null;
+  /** timed runs: valve id → time (ms) it closes by itself */
+  timers: Record<number, number>;
+  /** AI planner: is the plan drawer open, its goal, and the plan applied to tonight's schedule */
+  aiOpen: boolean;
+  aiGoal: 'save' | 'balanced' | 'yield';
+  aiPlan: null | { zone: number; start: number; end: number; litres: number }[];
   demo: boolean;
   caption: number;
   scanned: boolean;
@@ -73,6 +81,11 @@ const initial = (): Omit<AppState, Kept> => ({
   night: true,
   selZone: 0,
   selPalm: null,
+  selValve: null,
+  timers: {},
+  aiOpen: false,
+  aiGoal: 'balanced',
+  aiPlan: null,
   demo: false,
   caption: 0,
   scanned: false,
@@ -114,7 +127,7 @@ export function go(s: Screen) {
   const st = get();
   if (s === st.screen && s !== 'landing') return;
   const patch: Partial<AppState> = { screen: s, prevScreen: st.screen };
-  if (s !== 'twin' && s !== 'control') Object.assign(patch, { selPalm: null, selZone: 0 });
+  if (s !== 'twin' && s !== 'control') Object.assign(patch, { selPalm: null, selZone: 0, selValve: null });
   else if (!st.built) Object.assign(patch, { built: true, buildId: st.buildId + 1 });
   set(patch);
   if (s === 'landing') bus.resetGlobe?.();
@@ -180,6 +193,23 @@ export function linePalms(line: number, s: AppState = get()) {
   return { open, all };
 }
 
+export function openAiPlan(on = true) {
+  set({ aiOpen: on });
+}
+
+export function setAiGoal(g: AppState['aiGoal']) {
+  set({ aiGoal: g });
+}
+
+/** Apply the planner's runs to tonight's schedule (Smart mode switches on). */
+export function applyAiPlan(runs: NonNullable<AppState['aiPlan']>) {
+  set({ aiPlan: runs, smart: true, aiOpen: false, banner: { kind: 'info', key: 'aiApplied' } });
+}
+
+export function clearAiPlan() {
+  set({ aiPlan: null });
+}
+
 export function setBanner(b: AppState['banner']) {
   set({ banner: b });
 }
@@ -206,16 +236,44 @@ export function setNight(n: boolean) {
 }
 
 export function selectPalm(i: number, zone: number) {
-  set({ selPalm: i, selZone: zone });
+  set({ selPalm: i, selZone: zone, selValve: null });
 }
 
 export function selectZone(z: number) {
-  set({ selPalm: null, selZone: z });
+  set({ selPalm: null, selZone: z, selValve: null });
+}
+
+/** Open the detail card of line valve V1–V6. */
+export function selectValve(id: number) {
+  set({ selValve: id, selPalm: null, selZone: DATA.valves[id - 1].zone });
 }
 
 export function closeSide() {
-  set({ selPalm: null, selZone: 0 });
+  set({ selPalm: null, selZone: 0, selValve: null });
 }
+
+/* ---------- timed runs: open a line valve for N minutes, then it closes itself ---------- */
+export function startTimedRun(id: number, minutes: number) {
+  if (!get().valves[id]) setValve(id, true);
+  set({ timers: { ...get().timers, [id]: Date.now() + minutes * 60000 } });
+}
+
+export function cancelTimedRun(id: number) {
+  const timers = { ...get().timers };
+  delete timers[id];
+  set({ timers });
+}
+
+setInterval(() => {
+  const { timers } = get();
+  const now = Date.now();
+  for (const [k, end] of Object.entries(timers)) {
+    if (end <= now) {
+      cancelTimedRun(+k);
+      setValve(+k, false);
+    }
+  }
+}, 1000);
 
 export function triggerLeak() {
   set({ leak: true, toast: true });

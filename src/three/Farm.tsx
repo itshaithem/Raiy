@@ -10,10 +10,10 @@ import { BX, BZ, EX, GROUND, LG, lineZ, MPP18, PALMS, PX, PZ, rnd } from '../lib
 import { level, SZ } from '../lib/imagery';
 import { clamp, easeInOutCubic, reducedMotion } from '../lib/util';
 import { bus, type Vec3 } from '../lib/bus';
-import { useApp, setValve, selectZone, setPalmValve } from '../store';
+import { useApp, selectZone } from '../store';
 import { stopDemo } from '../demo';
 import { hideTip, showPalmTip, showPalmValveTip, showValveTip } from '../components/Tooltip';
-import { selectPalmFly, selectZoneFly } from '../lib/actions';
+import { selectPalmFly, selectValveFly, selectZoneFly } from '../lib/actions';
 
 const PI = Math.PI;
 // three r155+ uses physically based light units; ×π keeps the r128 brightness.
@@ -532,15 +532,10 @@ export function Farm() {
       if (!p) return;
       stopDemo();
       hideTip();
-      if ('valve' in p) {
-        const id = p.valve!;
-        setValve(id, !useApp.getState().valves[id]);
-        showValveTip(id, e.clientX, e.clientY);
-      } else if ('palmValve' in p) {
-        const i = p.palmValve!;
-        setPalmValve(i, !useApp.getState().palmValves[i]);
-        showPalmValveTip(i, e.clientX, e.clientY);
-      } else if ('palm' in p) selectPalmFly(p.palm!);
+      // valves open their detail card (water figures + the switch) instead of toggling straight away
+      if ('valve' in p) selectValveFly(p.valve!);
+      else if ('palmValve' in p) selectPalmFly(p.palmValve!);
+      else if ('palm' in p) selectPalmFly(p.palm!);
       else {
         selectZone(p.zone!);
         selectZoneFly(p.zone!);

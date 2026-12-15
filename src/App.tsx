@@ -13,6 +13,7 @@ import { Insights } from './components/Insights';
 import { Toast, Caption } from './components/Overlays';
 import { Banner } from './components/Banner';
 import { Hardware } from './components/Hardware';
+import { AiPlan } from './components/AiPlan';
 
 export default function App() {
   const screen = useApp(s => s.screen);
@@ -52,6 +53,7 @@ export default function App() {
       <Toast />
       <Caption />
       <Banner />
+      <AiPlan />
     </>
   );
 }
