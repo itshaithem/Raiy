@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DATA, PLACES, SATELLITE, STC } from '../data';
 import { clamp, easeInOutCubic, reducedMotion } from '../lib/util';
 import { bus } from '../lib/bus';
-import { detection, detectionState, imageryFailed, imageryProgress, LEVELS, mppAt, onImagery, retryImagery, SZ } from '../lib/imagery';
+import { addPalm, commitPalms, detection, detectionState, frameBox, imageryFailed, imageryProgress, LEVELS, movePalm, mppAt, onImagery, palmsEdited, removePalm, resetPalms, retryImagery, SZ } from '../lib/imagery';
 import { go, useApp, useT } from '../store';
 import { stopDemo } from '../demo';
 
@@ -42,6 +42,11 @@ export function Detect() {
   const [progress, setProgress] = useState(imageryProgress());
   const [failed, setFailed] = useState(imageryFailed());
   const [moved, setMoved] = useState(false);
+  /* palm editing (before building the farm) */
+  const [editing, setEditing] = useState(false);
+  const [sel, setSel] = useState<number | null>(null);
+  const [edited, setEdited] = useState(palmsEdited);
+  const editRef = useRef({ on: false, sel: null as number | null, drag: -1 });
   const [scanning, setScanning] = useState(false);
   const [done, setDone] = useState(false);
   const [ndviOn, setNdviOn] = useState(false);
@@ -50,6 +55,17 @@ export function Detect() {
   const api = useRef<{ enter(zoom: boolean): void; scan(): void; ndvi(on: boolean): void; reset(): void } | null>(null);
 
   useEffect(() => setQ(t('q')), [lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    editRef.current.on = editing;
+    if (!editing) {
+      editRef.current.sel = null;
+      setSel(null);
+    }
+  }, [editing]);
+  // leaving the screen ends edit mode
+  useEffect(() => {
+    if (screen !== 'detect') setEditing(false);
+  }, [screen]);
 
   useEffect(() => {
     const cv = cvRef.current!, cx = cv.getContext('2d')!;
@@ -67,13 +83,16 @@ export function Detect() {
 
     const box = () => detection?.box ?? { x0: -105, y0: -80, x1: 105, y1: 80 };
     const bw = () => box().x1 - box().x0, bh = () => box().y1 - box().y0;
-    const mid = (): [number, number] => [(box().x0 + box().x1) / 2, (box().y0 + box().y1) / 2];
+    // the view is framed on the detected farm, so it stays put while palms are edited
+    const fbox = () => frameBox() ?? box();
+    const mid = (): [number, number] => [(fbox().x0 + fbox().x1) / 2, (fbox().y0 + fbox().y1) / 2];
     /* the farm fits the free area right of the panel (valves sit on its west edge) */
     const pads = () => (innerWidth > 900 ? [400 * dpr, 48 * dpr] : [24 * dpr, 24 * dpr]);
     /** device px per metre in the final farm view */
     const sc = () => {
       const [l, r] = pads();
-      return Math.min((0.9 * (W - l - r)) / bw(), (0.6 * H) / bh());
+      const f = fbox();
+      return Math.min((0.9 * (W - l - r)) / (f.x1 - f.x0), (0.6 * H) / (f.y1 - f.y0));
     };
     const C = () => {
       const [l, r] = pads();
@@ -322,10 +341,32 @@ export function Detect() {
         const [, top] = toS(0, b.y0), [, bot] = toS(0, b.y1);
         const sy = top + (bot - top) * pa;
         const r = Math.max(1.8 * dpr, 0.8 * s);
+        const ed = editRef.current;
+        palms.forEach((p, i) => {
+          if (!ed.on || (i !== ed.sel && i !== ed.drag)) return;
+          const [px, py] = toS(p.x, p.y);
+          cx.strokeStyle = '#ffffff';
+          cx.lineWidth = 2 * dpr;
+          cx.beginPath();
+          cx.arc(px, py, r + 6 * dpr, 0, 7);
+          cx.stroke();
+          cx.fillStyle = 'rgba(227,176,75,.25)';
+          cx.beginPath();
+          cx.arc(px, py, r + 6 * dpr, 0, 7);
+          cx.fill();
+        });
         for (const p of palms) {
           const [px, py] = toS(p.x, p.y);
           if (py > sy) continue;
           cnt++;
+          if (ed.on) {
+            // in edit mode every palm shows a soft ring: it can be picked up
+            cx.strokeStyle = 'rgba(233,216,180,.45)';
+            cx.lineWidth = 1 * dpr;
+            cx.beginPath();
+            cx.arc(px, py, r + 3 * dpr, 0, 7);
+            cx.stroke();
+          }
           const age = pa >= 1 ? 9 : ((sy - py) / (bot - top)) * 8;
           cx.fillStyle = 'rgba(227,176,75,.95)';
           cx.beginPath();
@@ -424,6 +465,12 @@ export function Detect() {
     };
     const offData = onImagery(() => {
       onData();
+      setEdited(palmsEdited);
+      const n = detection?.palms.length ?? 0;
+      if (editRef.current.sel != null && editRef.current.sel >= n) {
+        editRef.current.sel = null;
+        setSel(null);
+      }
       setProgress(imageryProgress());
       setFailed(imageryFailed());
     });
@@ -449,19 +496,74 @@ export function Detect() {
       changed();
     };
     let drag: null | { x: number; y: number; vx: number; vy: number } = null;
+    /* palm editing: pick up a palm and drop it elsewhere, double-click to add, Delete to remove */
+    let palmDrag: null | { i: number; x: number; y: number; moved: boolean } = null;
+    const devPt = (e: MouseEvent): [number, number] => {
+      const r = cv.getBoundingClientRect();
+      return [(e.clientX - r.left) * dpr, (e.clientY - r.top) * dpr];
+    };
+    const toM = (px: number, py: number): [number, number] => {
+      const [ox, oy] = C(), [mx, my] = mid(), k = sc() * view.k;
+      return [mx + (px - ox - view.vx) / k, my + (py - oy - view.vy) / k];
+    };
+    const hitPalm = (px: number, py: number) => {
+      let best = -1, bd = (14 * dpr) ** 2;
+      (detection?.palms ?? []).forEach((p, i) => {
+        const [x, y] = toS(p.x, p.y), d = (x - px) ** 2 + (y - py) ** 2;
+        if (d < bd) {
+          bd = d;
+          best = i;
+        }
+      });
+      return best;
+    };
+    const editable = () => editRef.current.on && isDone && ready();
+    const select = (i: number | null) => {
+      editRef.current.sel = i;
+      setSel(i);
+    };
     const onDown = (e: PointerEvent) => {
       if (!ready()) return;
+      if (editable()) {
+        const [px, py] = devPt(e);
+        const i = hitPalm(px, py);
+        if (i >= 0) {
+          palmDrag = { i, x: e.clientX, y: e.clientY, moved: false };
+          editRef.current.drag = i;
+          select(i);
+          cv.setPointerCapture(e.pointerId);
+          cv.style.cursor = 'grabbing';
+          return;
+        }
+      }
       drag = { x: e.clientX, y: e.clientY, vx: view.vx, vy: view.vy };
       cv.setPointerCapture(e.pointerId);
       cv.style.cursor = 'grabbing';
     };
     const onMove = (e: PointerEvent) => {
-      if (!drag) return;
+      if (palmDrag) {
+        if (!palmDrag.moved && Math.hypot(e.clientX - palmDrag.x, e.clientY - palmDrag.y) < 3) return;
+        palmDrag.moved = true;
+        const [mx, my] = toM(...devPt(e));
+        movePalm(palmDrag.i, mx, my);
+        interacting = performance.now();
+        return;
+      }
+      if (!drag) {
+        if (editable()) cv.style.cursor = hitPalm(...devPt(e)) >= 0 ? 'move' : 'grab';
+        return;
+      }
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 3 && editRef.current.sel != null) select(null);
       view.vx = drag.vx + (e.clientX - drag.x) * dpr;
       view.vy = drag.vy + (e.clientY - drag.y) * dpr;
       changed();
     };
     const onUp = () => {
+      if (palmDrag) {
+        if (palmDrag.moved) commitPalms();
+        palmDrag = null;
+        editRef.current.drag = -1;
+      }
       drag = null;
       cv.style.cursor = 'grab';
     };
@@ -470,6 +572,25 @@ export function Detect() {
       view.vx = view.vy = 0;
       changed();
     };
+    const onDbl = (e: MouseEvent) => {
+      if (editable()) {
+        const [px, py] = devPt(e);
+        if (hitPalm(px, py) >= 0) return;
+        select(addPalm(...toM(px, py)));
+        return;
+      }
+      resetView();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (!editable() || editRef.current.sel == null) return;
+      if (e.target instanceof HTMLInputElement) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        removePalm(editRef.current.sel);
+        select(null);
+      } else if (e.key === 'Escape') select(null);
+    };
+    addEventListener('keydown', onKey);
     cv.style.cursor = 'grab';
     cv.style.touchAction = 'none';
     cv.addEventListener('wheel', onWheel, { passive: false });
@@ -477,7 +598,7 @@ export function Detect() {
     cv.addEventListener('pointermove', onMove);
     cv.addEventListener('pointerup', onUp);
     cv.addEventListener('pointercancel', onUp);
-    cv.addEventListener('dblclick', resetView);
+    cv.addEventListener('dblclick', onDbl);
     bus.resetMapView = resetView;
 
     api.current = {
@@ -531,7 +652,8 @@ export function Detect() {
       cv.removeEventListener('pointermove', onMove);
       cv.removeEventListener('pointerup', onUp);
       cv.removeEventListener('pointercancel', onUp);
-      cv.removeEventListener('dblclick', resetView);
+      cv.removeEventListener('dblclick', onDbl);
+      removeEventListener('keydown', onKey);
       bus.resetMapView = null;
       bus.scan = bus.resetMap = bus.setNdvi = null;
     };
@@ -578,7 +700,7 @@ export function Detect() {
       )}
       {screen === 'detect' && (
         <div className="maphint">
-          <span className="hint">{t('mapHint')}</span>
+          <span className="hint">{editing ? t('editHint') : t('mapHint')}</span>
           {moved && <button className="btn ghost sm" onClick={() => bus.resetMapView?.()}>{t('resetView')}</button>}
         </div>
       )}
@@ -620,7 +742,23 @@ export function Detect() {
             <span className="chip c-stressed">{t('stressed')}</span>
             <span className="chip c-salt">{t('salt')}</span>
           </div>
-          <button className="btn gold" disabled={!done} onClick={() => { stopDemo(); go('twin'); }}>
+          <div className={'editbox' + (editing ? ' on' : '')}>
+            <div className="tg">
+              <div>
+                <b>{t('editPalms')}</b>
+                <div className="pvn">{editing ? t('editHint') : t('editSub')}</div>
+              </div>
+              <button className="sw goldsw" role="switch" aria-checked={editing} aria-label={t('editPalms')} disabled={!done} onClick={() => { stopDemo(); setEditing(e => !e); }} />
+            </div>
+            {editing && (
+              <div className="linectl">
+                <button className="btn ghost sm" disabled={sel == null} onClick={() => { if (sel != null) { removePalm(sel); setSel(null); editRef.current.sel = null; } }}>{t('removePalm')}</button>
+                <button className="btn ghost sm" disabled={!edited} onClick={() => { resetPalms(); setSel(null); editRef.current.sel = null; }}>{t('resetPalms')}</button>
+              </div>
+            )}
+            {edited && !editing && <div className="pvn" style={{ color: 'var(--gold)' }}>{t('editedNote')}</div>}
+          </div>
+          <button className="btn gold" disabled={!done} onClick={() => { stopDemo(); setEditing(false); go('twin'); }}>
             {t('build')}
           </button>
         </div>

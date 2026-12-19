@@ -3,7 +3,7 @@ import { DATA, source, type LiveSnapshot, type SourceStatus } from './data';
 import { T, type Key, type Lang } from './i18n';
 import { bus } from './lib/bus';
 import { applyDetection, isRealFarm, PALMS } from './lib/layout';
-import { detection, detectionState, onImagery } from './lib/imagery';
+import { detection, detectionState, detRev, onImagery } from './lib/imagery';
 
 export type Screen = 'landing' | 'detect' | 'twin' | 'control' | 'insights' | 'hardware';
 /** the five story steps shown in the top bar (Hardware is a separate page) */
@@ -371,8 +371,11 @@ function applySnapshot(snap: LiveSnapshot) {
 
 /* ---------------- the real farm ---------------- */
 // As soon as palms are detected on the satellite image, the twin is laid out from them.
+let appliedRev = -1;
 function syncFarm() {
-  if (detectionState === 'ready' && detection && !isRealFarm) {
+  // first detection, and again after every palm edit (move / add / remove / reset)
+  if (detectionState === 'ready' && detection && (!isRealFarm || detRev !== appliedRev)) {
+    appliedRev = detRev;
     applyDetection(detection);
     const st = get();
     set({

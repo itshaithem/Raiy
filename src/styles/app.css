@@ -281,3 +281,7 @@ html[dir=rtl] .aiaxis span{transform:translateX(50%)}
 .aihow{margin:0;font-size:12.5px;line-height:19px;color:var(--muted)}
 .aiact{display:flex;justify-content:flex-end;gap:8px;align-items:center;flex-wrap:wrap}
 @media(max-width:760px){.aikpis{grid-template-columns:1fr 1fr}.airow{grid-template-columns:1fr}.aiwhy{grid-column:1}.aiaxis{margin-inline-start:0}}
+/* palm editing */
+.editbox{display:grid;gap:8px;padding:10px 12px;border-radius:12px;background:var(--raised);border:1px solid var(--line);transition:border-color .2s}
+.editbox.on{border-color:var(--gold);box-shadow:0 0 18px rgba(227,176,75,.15)}
+.editbox .sw[disabled]{opacity:.4;cursor:not-allowed}

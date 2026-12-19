@@ -119,6 +119,12 @@ const EXTRA = {
     rGoalSave: 'Goal: save water',
     rGoalYield: 'Goal: best yield',
     rSkipped: 'Palm valves closed',
+    editPalms: 'Edit palms',
+    editSub: 'Move, add or remove palms before building the farm',
+    editHint: 'Drag a palm to move it · double-click to add · select + Delete to remove',
+    removePalm: 'Remove palm',
+    resetPalms: 'Reset to detected',
+    editedNote: 'Your palm layout is used for the 3D farm.',
   },
   ar: {
     loadingSat: 'جارٍ تحميل صور الأقمار الصناعية',
@@ -202,6 +208,12 @@ const EXTRA = {
     rGoalSave: 'الهدف: توفير المياه',
     rGoalYield: 'الهدف: أفضل إنتاج',
     rSkipped: 'صمامات نخيل مغلقة',
+    editPalms: 'تعديل النخيل',
+    editSub: 'انقل النخيل أو أضفها أو احذفها قبل بناء المزرعة',
+    editHint: 'اسحب النخلة لنقلها · انقر مرتين للإضافة · اختر ثم Delete للحذف',
+    removePalm: 'حذف النخلة',
+    resetPalms: 'العودة إلى الرصد',
+    editedNote: 'يُستخدم توزيع النخيل الخاص بك للمزرعة ثلاثية الأبعاد.',
   },
 };
 Object.assign(T.en, EXTRA.en);

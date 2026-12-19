@@ -25,6 +25,12 @@ export function onImagery(f: () => void) {
 }
 
 export let detection: Detection | null = null;
+/** the detector's own result, kept for "Reset to detected" and to frame the map while editing */
+let original: Detection | null = null;
+/** bumps every time the palm layout changes (detected, edited, reset) */
+export let detRev = 0;
+/** true when the farmer has moved, added or removed palms */
+export let palmsEdited = false;
 /** 'pending' until the zoom-18 image is in; 'failed' if it could not load or no palms were found */
 export let detectionState: 'pending' | 'ready' | 'failed' = 'pending';
 
@@ -46,8 +52,11 @@ function runDetection(img: HTMLImageElement) {
   try {
     const d = detectPalms(img, { mpp: SATELLITE.metresPerPixel18, searchHalf: [110, 90] });
     if (d.palms.length < 12) throw new Error('too few palms');
+    original = clone(d);
     detection = d;
     detectionState = 'ready';
+    loadEdits();
+    detRev++;
     console.info(`[Raiy] ${d.palms.length} palms detected on ${d.areaHa.toFixed(2)} ha in ${d.ms.toFixed(0)} ms`);
   } catch (e) {
     detectionState = 'failed';
@@ -95,5 +104,97 @@ export function retryImagery() {
     l.failed = false;
     load(l, 0);
   });
+  notify();
+}
+
+/* ------------------------------------------------------------------
+   Palm editing: move, add or remove palms before building the farm.
+   Edits are saved in this browser (localStorage) and survive a reload.
+   ------------------------------------------------------------------ */
+const KEY = 'raiy.palms.v1';
+const clone = (d: Detection): Detection => ({ ...d, box: { ...d.box }, palms: d.palms.map(p => ({ ...p })) });
+
+/** the box the map is framed on: the detected farm, so the view does not jump while editing */
+export const frameBox = () => (original ?? detection)?.box ?? null;
+
+function refreshBox() {
+  if (!detection || !original) return;
+  const o = original.box, pad = 3.3;
+  const xs = detection.palms.map(p => p.x), ys = detection.palms.map(p => p.y);
+  // the detected boundary, grown if palms are placed outside it
+  detection.box = {
+    x0: Math.min(o.x0, Math.min(...xs) - pad),
+    y0: Math.min(o.y0, Math.min(...ys) - pad),
+    x1: Math.max(o.x1, Math.max(...xs) + pad),
+    y1: Math.max(o.y1, Math.max(...ys) + pad),
+  };
+  const b = detection.box;
+  detection.areaHa = ((b.x1 - b.x0) * (b.y1 - b.y0)) / 1e4;
+}
+
+function saveEdits() {
+  try {
+    if (palmsEdited && detection) localStorage.setItem(KEY, JSON.stringify(detection.palms.map(p => [+p.x.toFixed(2), +p.y.toFixed(2), +p.v.toFixed(3)])));
+    else localStorage.removeItem(KEY);
+  } catch {
+    /* private mode: edits just are not kept */
+  }
+}
+
+function loadEdits() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw || !detection) return;
+    const list = JSON.parse(raw) as number[][];
+    if (!Array.isArray(list) || list.length < 1) return;
+    detection.palms = list.map(([x, y, v]) => ({ x, y, v: v ?? 0.7 }));
+    palmsEdited = true;
+    refreshBox();
+  } catch {
+    /* ignore a broken save */
+  }
+}
+
+function changed() {
+  palmsEdited = true;
+  refreshBox();
+  saveEdits();
+  detRev++;
+  notify();
+}
+
+/** Move palm i while dragging (no rebuild until commitPalms). */
+export function movePalm(i: number, x: number, y: number) {
+  const p = detection?.palms[i];
+  if (!p) return;
+  p.x = x;
+  p.y = y;
+}
+
+/** Finish a drag: the farm layout, 3D twin and plans follow. */
+export function commitPalms() {
+  if (detection) changed();
+}
+
+export function addPalm(x: number, y: number) {
+  if (!detection) return -1;
+  detection.palms.push({ x, y, v: 0.7 });
+  changed();
+  return detection.palms.length - 1;
+}
+
+export function removePalm(i: number) {
+  if (!detection || !detection.palms[i] || detection.palms.length <= 1) return;
+  detection.palms.splice(i, 1);
+  changed();
+}
+
+/** Back to exactly what the satellite scan found. */
+export function resetPalms() {
+  if (!original) return;
+  detection = clone(original);
+  palmsEdited = false;
+  saveEdits();
+  detRev++;
   notify();
 }

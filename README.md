@@ -55,6 +55,8 @@ Press **Scan farm** and Raiy reads the satellite image itself. A scan line sweep
 
 Switch on the **satellite health layer** to see which palms are healthy, stressed or at salt risk.
 
+**Your farm, your way.** Before building anything, switch on **Edit palms**: drag any palm to a new spot, double-click to plant a new one, or select one and press Delete to remove it. The boundary, lines, 3D twin, valves and AI plan all follow your layout, and it's remembered for next time. One tap on **Reset to detected** brings back what the satellite found.
+
 ![The real farm, palm by palm](docs/system/farm-map.png)
 
 ## 🌴 3 · A living 3D twin
