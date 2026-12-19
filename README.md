@@ -6,7 +6,7 @@
 
 **From space to every single palm: smart irrigation and salinity care for the date palm farms of Al Dhafra, UAE.**
 
-### [▶ Try the live demo](https://raiy-rho.vercel.app) · [🎬 Watch the video](https://youtu.be/91blfpu9BQs)
+### [▶ Try the live demo](https://raiy-rho.vercel.app) · [🎬 Watch the video](https://youtu.be/91blfpu9BQs) · [📝 Give feedback](https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=cZy7HL-RREGXm_cfKqXvk1maaxrNWf9Lupl9TPF-xIZUNTlPMDJXRkZQVU8yMDEySEtRSENaMUFSSi4u)
 
 [![Watch the Raiy video](https://img.youtube.com/vi/91blfpu9BQs/maxresdefault.jpg)](https://youtu.be/91blfpu9BQs)
 
@@ -133,6 +133,37 @@ On the demo farm (528 palms, 3.38 ha), Raiy's plan for a 44 °C night uses **19,
 Leaks are found the moment flow looks wrong and shown on the 3D farm, instead of the next morning. The first system will be installed on our family's date palm farm, and the farm will then appear live in Raiy.
 
 <sub>Figures come from the app's planner for the demo farm. The yearly figure assumes watering every night; real savings depend on the farm, the season and the water.</sub>
+
+## 🧪 Tested by real people
+
+We shared the live demo with date palm farmers, our family and university friends, then asked them to fill in a short feedback form.
+
+<div align="center">
+
+| 👥 Testers | 🌴 Date palm farmers | 👨‍👩‍👦 Family on the farm | 🎓 Students |
+|:---:|:---:|:---:|:---:|
+| **6** | **2** | **2** | **2** |
+
+</div>
+
+**What they tried in the app:**
+
+| Feature | Testers |
+|---|:---:|
+| 🛰️ Scan the farm and see the palms | 2 |
+| 🚰 Water system (valves and flow) | 2 |
+| 🚨 Leak detection and AI call | 2 |
+| 🧠 Smart mode / AI plan | 0 |
+
+**What we learned:** people went straight to the scan, the valves and the leak alert. Nobody picked smart mode, so the AI plan was not easy enough to find. We fixed that: the AI now plans the farm right when you press **Build my 3D farm** and shows its reasoning step by step, so every tester sees it.
+
+<div align="center">
+
+![Feedback form responses](docs/testing/form-responses.png)
+
+**[📝 Tried Raiy? Tell us what you think](https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=cZy7HL-RREGXm_cfKqXvk1maaxrNWf9Lupl9TPF-xIZUNTlPMDJXRkZQVU8yMDEySEtRSENaMUFSSi4u)**
+
+</div>
 
 ## 🛠️ The hardware
 
