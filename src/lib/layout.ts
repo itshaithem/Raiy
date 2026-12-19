@@ -23,6 +23,8 @@ export const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
 export interface Palm {
   i: number;
+  /** index of this palm in the satellite detection (to save a move back to it); -1 = grid fallback */
+  src: number;
   id: string;
   row: number;
   line: number;
@@ -43,8 +45,10 @@ export const PALMS: Palm[] = [];
 export let GROUND: null | { metresToUnits: number; imageCentre: [number, number] } = null;
 /** true once the twin follows the real detected farm */
 export let isRealFarm = false;
+/** twin units → metres on the satellite image (for moving a palm in 3D); null on the grid fallback */
+export let toMetres: null | ((x: number, z: number) => [number, number]) = null;
 
-function finish(points: { x: number; z: number }[]) {
+function finish(points: { x: number; z: number; src?: number }[]) {
   seed = 7;
   PALMS.length = 0;
   const lineOfZ = (z: number) => Math.max(1, Math.min(6, Math.floor((z + BZ) / LG) + 1));
@@ -61,6 +65,7 @@ function finish(points: { x: number; z: number }[]) {
     const j = rnd();
     PALMS.push({
       i: PALMS.length,
+      src: p.src ?? -1,
       id: 'P-' + String(PALMS.length + 1).padStart(3, '0'),
       row: 2 * (line - 1) + (p.z > lineZ(line) ? 1 : 0),
       line,
@@ -90,6 +95,7 @@ export function layoutPalms(count: number) {
   setBox(83, 35);
   GROUND = null;
   isRealFarm = false;
+  toMetres = null;
   const base = Math.floor(count / ROWS), extra = count % ROWS;
   const order = [2, 9, 5, 6, 0, 11, 3, 8, 1, 10, 4, 7];
   const rows = Array.from({ length: ROWS }, () => base);
@@ -111,7 +117,8 @@ export function applyDetection(det: Detection) {
   setBox(TWIN_W / 2, ((y1 - y0) * k) / 2);
   GROUND = { metresToUnits: k, imageCentre: [-mx * k, -my * k] };
   isRealFarm = true;
-  const pts = det.palms.map(p => ({ x: (p.x - mx) * k, z: (p.y - my) * k }));
+  toMetres = (x, z) => [x / k + mx, z / k + my];
+  const pts = det.palms.map((p, src) => ({ x: (p.x - mx) * k, z: (p.y - my) * k, src }));
   pts.sort((a, b) => a.x - b.x || a.z - b.z);
   finish(pts);
 }

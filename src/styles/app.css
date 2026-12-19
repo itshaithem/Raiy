@@ -285,3 +285,10 @@ html[dir=rtl] .aiaxis span{transform:translateX(50%)}
 .editbox{display:grid;gap:8px;padding:10px 12px;border-radius:12px;background:var(--raised);border:1px solid var(--line);transition:border-color .2s}
 .editbox.on{border-color:var(--gold);box-shadow:0 0 18px rgba(227,176,75,.15)}
 .editbox .sw[disabled]{opacity:.4;cursor:not-allowed}
+/* 3D move palms mode */
+#dn{gap:8px}
+.movebtn{height:38px}
+.movebar{position:fixed;z-index:7;top:76px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;border-radius:999px;background:rgba(30,26,20,.92);border:1px solid var(--gold);box-shadow:0 0 24px rgba(227,176,75,.2);font-size:13.5px;font-weight:600;max-width:calc(100% - 32px)}
+html[dir=rtl] .movebar{padding:8px 16px 8px 8px}
+.movebar .spin{width:10px;height:10px;border-width:5px;flex:none}
+body[data-screen=control] .movebar{top:76px}

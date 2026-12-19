@@ -125,6 +125,9 @@ const EXTRA = {
     removePalm: 'Remove palm',
     resetPalms: 'Reset to detected',
     editedNote: 'Your palm layout is used for the 3D farm.',
+    movePalms: 'Move palms',
+    movePalmsHint: 'Pick up any palm and drop it in a new place. Its line, valve and drip tube follow.',
+    moveDone: 'Done',
   },
   ar: {
     loadingSat: 'جارٍ تحميل صور الأقمار الصناعية',
@@ -214,6 +217,9 @@ const EXTRA = {
     removePalm: 'حذف النخلة',
     resetPalms: 'العودة إلى الرصد',
     editedNote: 'يُستخدم توزيع النخيل الخاص بك للمزرعة ثلاثية الأبعاد.',
+    movePalms: 'نقل النخيل',
+    movePalmsHint: 'التقط أي نخلة وضعها في مكان جديد. يتبعها خطها وصمامها وأنبوب التنقيط.',
+    moveDone: 'تم',
   },
 };
 Object.assign(T.en, EXTRA.en);

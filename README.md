@@ -65,6 +65,8 @@ The farm becomes a **3D digital twin**: every palm stands **exactly where the sa
 
 Day or night, orbit, zoom, hover a palm for its readings, or click it to fly in.
 
+**Move palms in 3D.** Press **✥ Move palms**, pick up any palm and drop it somewhere new: its irrigation line, valve and drip tube re-route to follow, and the change is saved with the farm.
+
 ## 🚰 4 · A valve at every palm
 
 Raiy doesn't stop at the line. **Every palm has its own small valve.** Water one tree, skip another, flush a salty patch, all from the app.

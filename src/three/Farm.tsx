@@ -6,7 +6,8 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import { DATA, STC } from '../data';
-import { BX, BZ, EX, GROUND, LG, lineZ, MPP18, PALMS, PX, PZ, rnd } from '../lib/layout';
+import { BX, BZ, EX, GROUND, LG, lineZ, MPP18, PALMS, PX, PZ, rnd, toMetres } from '../lib/layout';
+import { commitPalms, movePalm } from '../lib/imagery';
 import { level, SZ } from '../lib/imagery';
 import { clamp, easeInOutCubic, reducedMotion } from '../lib/util';
 import { bus, type Vec3 } from '../lib/bus';
@@ -402,7 +403,14 @@ export function Farm() {
   // rebuilt when the real farm (detected palms + satellite ground) is applied
   const F = useMemo(() => {
     computeLEN();
-    return buildScene(scene, rm);
+    const f = buildScene(scene, rm);
+    // after a palm edit the farm is swapped in place: palms appear grown, no grow-in
+    const app = useApp.getState();
+    if (app.layoutFromEdit && app.built) {
+      f.grow.fill(1);
+      f.setMatrices();
+    }
+    return f;
   }, [scene, rm, layoutRev]); // eslint-disable-line react-hooks/exhaustive-deps
   const st = useRef({ pv: null as null | boolean[], pfMoving: false, lastB: 0, fly: null as null | { t: number; dur: number; p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3 }, dn: 1, buildT: 0, acc: 0, hov: -1, fill: [0, 0, 0, 0, 0, 0, 0], last: 0 });
   const tmpC = useMemo(() => new THREE.Color(), []);
@@ -493,6 +501,64 @@ export function Farm() {
     const el = gl.domElement;
     const ray = new THREE.Raycaster(), mv = new THREE.Vector2();
     let down: [number, number] | null = null;
+    /* Move palms mode: pick a palm up and slide it over the ground */
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitPt = new THREE.Vector3();
+    let carry: null | { i: number; moved: boolean; x0: number; y0: number } = null;
+    const orbit = () => controls as unknown as OrbitControlsImpl | null;
+    const toGround = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      mv.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(mv, camera);
+      return ray.ray.intersectPlane(groundPlane, hitPt);
+    };
+    // capture phase: runs before OrbitControls, so the camera stays still while a palm is carried
+    const grab = (e: PointerEvent) => {
+      const app = useApp.getState();
+      if (!app.moveMode || !app.built || st.current.fly) return;
+      const p = pick(e);
+      const i = p && 'palm' in p ? p.palm! : p && 'palmValve' in p ? p.palmValve! : -1;
+      if (i < 0) return;
+      const c = orbit();
+      if (c) c.enabled = false;
+      carry = { i, moved: false, x0: e.clientX, y0: e.clientY };
+      el.setPointerCapture(e.pointerId);
+      el.style.cursor = 'grabbing';
+      hideTip();
+      F.selRing.visible = true;
+      F.selRing.position.set(PALMS[i].x, 0.12, PALMS[i].z);
+      e.stopPropagation();
+    };
+    const carryMove = (e: PointerEvent) => {
+      if (!carry) return false;
+      if (!carry.moved && Math.hypot(e.clientX - carry.x0, e.clientY - carry.y0) < 3) return true;
+      const g = toGround(e);
+      if (!g) return true;
+      carry.moved = true;
+      const p = PALMS[carry.i];
+      p.x = Math.max(-BX - 60, Math.min(BX + 60, g.x));
+      p.z = Math.max(-BZ - 60, Math.min(BZ + 60, g.z));
+      F.setMatrices();
+      F.selRing.position.set(p.x, 0.12, p.z);
+      return true;
+    };
+    const drop = () => {
+      if (!carry) return false;
+      const c = orbit();
+      if (c) c.enabled = true;
+      const { i, moved } = carry;
+      carry = null;
+      el.style.cursor = 'grab';
+      F.selRing.visible = false;
+      if (moved) {
+        const p = PALMS[i];
+        // save the move on the satellite layout: boundary, lines, valves and the plan follow
+        if (toMetres && p.src >= 0) {
+          movePalm(p.src, ...toMetres(p.x, p.z));
+          commitPalms();
+        }
+      }
+      return true;
+    };
     const pick = (e: PointerEvent) => {
       const r = el.getBoundingClientRect();
       mv.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -508,6 +574,7 @@ export function Farm() {
       return null;
     };
     const move = (e: PointerEvent) => {
+      if (carryMove(e)) return;
       if (!useApp.getState().built || st.current.fly) return;
       const p = pick(e);
       const id = p && 'palm' in p ? p.palm! : p && 'palmValve' in p ? p.palmValve! : -1;
@@ -516,7 +583,9 @@ export function Farm() {
       else if (id >= 0) showPalmTip(id, e.clientX, e.clientY);
       else if (p && 'valve' in p) showValveTip(p.valve!, e.clientX, e.clientY);
       else hideTip();
-      el.style.cursor = p ? 'pointer' : 'grab';
+      const canCarry = useApp.getState().moveMode && p && ('palm' in p || 'palmValve' in p);
+      el.style.cursor = canCarry ? 'grab' : p ? 'pointer' : 'grab';
+      if (useApp.getState().moveMode && !canCarry) hideTip();
     };
     const leave = () => {
       st.current.hov = -1;
@@ -526,6 +595,11 @@ export function Farm() {
       down = [e.clientX, e.clientY];
     };
     const up = (e: PointerEvent) => {
+      if (drop()) {
+        down = null;
+        return;
+      }
+      if (useApp.getState().moveMode) return; // in move mode a click does not open cards
       if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
       down = null;
       const p = pick(e);
@@ -541,17 +615,21 @@ export function Farm() {
         selectZoneFly(p.zone!);
       }
     };
+    el.addEventListener('pointerdown', grab, { capture: true });
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerleave', leave);
     el.addEventListener('pointerdown', pdown);
     el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', drop);
     return () => {
+      el.removeEventListener('pointerdown', grab, { capture: true });
+      el.removeEventListener('pointercancel', drop);
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerleave', leave);
       el.removeEventListener('pointerdown', pdown);
       el.removeEventListener('pointerup', up);
     };
-  }, [gl, camera, F]);
+  }, [gl, camera, F, controls]);
 
   useFrame(() => {
     const now = performance.now();

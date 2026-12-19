@@ -29,7 +29,7 @@ export async function playDemo() {
   };
   try {
     resetAll();
-    useApp.setState({ demo: true });
+    useApp.setState({ demo: true, moveMode: false });
     bus.resetMap?.();
     go('landing');
     caption(1);

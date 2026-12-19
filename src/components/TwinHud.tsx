@@ -1,4 +1,5 @@
-import { go, setNight, useApp, useT } from '../store';
+import { useEffect } from 'react';
+import { go, setMoveMode, setNight, useApp, useT } from '../store';
 import { stopDemo } from '../demo';
 
 export function TwinHud() {
@@ -36,12 +37,38 @@ export function DayNightToggle() {
   const t = useT();
   const screen = useApp(s => s.screen);
   const night = useApp(s => s.night);
+  const moveMode = useApp(s => s.moveMode);
+  const demo = useApp(s => s.demo);
+  const on3d = screen === 'twin' || screen === 'control';
+  useEffect(() => {
+    if (!moveMode) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setMoveMode(false);
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, [moveMode]);
   return (
-    <div className="hud-tr" id="dn" style={{ position: 'fixed', zIndex: 6, display: screen === 'twin' || screen === 'control' ? 'flex' : 'none' }}>
+    <>
+    {on3d && moveMode && (
+      <div className="movebar" role="status">
+        <span className="spin" aria-hidden="true" style={{ animation: 'none', borderColor: 'var(--gold)' }} />
+        <span>{t('movePalmsHint')}</span>
+        <button className="btn gold sm" onClick={() => setMoveMode(false)}>{t('moveDone')}</button>
+      </div>
+    )}
+    <div className="hud-tr" id="dn" style={{ position: 'fixed', zIndex: 6, display: on3d ? 'flex' : 'none' }}>
+      <button
+        className={'btn sm ' + (moveMode ? 'gold' : 'ghost') + ' movebtn'}
+        aria-pressed={moveMode}
+        disabled={demo}
+        onClick={() => { stopDemo(); setMoveMode(!moveMode); }}
+      >
+        ✥ {t('movePalms')}
+      </button>
       <div className="seg">
         <button className={night ? '' : 'on'} onClick={() => setNight(false)}>{t('day')}</button>
         <button className={night ? 'on' : ''} onClick={() => setNight(true)}>{t('night')}</button>
       </div>
     </div>
+    </>
   );
 }

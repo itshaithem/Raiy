@@ -64,10 +64,14 @@ export interface AppState {
   pending: Record<string, boolean>;
   /** app-level message: errors and notices */
   banner: null | { kind: 'error' | 'info'; key: string };
+  /** 3D "Move palms" mode: palms can be picked up and dropped elsewhere */
+  moveMode: boolean;
+  /** true when the last rebuild came from an edit: palms appear at once, no grow-in */
+  layoutFromEdit: boolean;
 }
 
 const allOpen = () => PALMS.map(() => true);
-type Kept = 'lang' | 'screen' | 'prevScreen' | 'sourceStatus' | 'palmCount' | 'layoutRev' | 'banner';
+type Kept = 'lang' | 'screen' | 'prevScreen' | 'sourceStatus' | 'palmCount' | 'layoutRev' | 'banner' | 'moveMode' | 'layoutFromEdit';
 const initial = (): Omit<AppState, Kept> => ({
   palmValves: allOpen(),
   pending: {},
@@ -104,6 +108,8 @@ export const useApp = create<AppState>(() => ({
   palmCount: PALMS.length,
   layoutRev: 0,
   banner: null,
+  moveMode: false,
+  layoutFromEdit: false,
   ...initial(),
 }));
 
@@ -127,7 +133,7 @@ export function go(s: Screen) {
   const st = get();
   if (s === st.screen && s !== 'landing') return;
   const patch: Partial<AppState> = { screen: s, prevScreen: st.screen };
-  if (s !== 'twin' && s !== 'control') Object.assign(patch, { selPalm: null, selZone: 0, selValve: null });
+  if (s !== 'twin' && s !== 'control') Object.assign(patch, { selPalm: null, selZone: 0, selValve: null, moveMode: false });
   else if (!st.built) Object.assign(patch, { built: true, buildId: st.buildId + 1 });
   set(patch);
   if (s === 'landing') bus.resetGlobe?.();
@@ -208,6 +214,10 @@ export function applyAiPlan(runs: NonNullable<AppState['aiPlan']>) {
 
 export function clearAiPlan() {
   set({ aiPlan: null });
+}
+
+export function setMoveMode(on: boolean) {
+  set({ moveMode: on, ...(on ? { selPalm: null, selZone: 0, selValve: null } : {}) });
 }
 
 export function setBanner(b: AppState['banner']) {
@@ -375,15 +385,18 @@ let appliedRev = -1;
 function syncFarm() {
   // first detection, and again after every palm edit (move / add / remove / reset)
   if (detectionState === 'ready' && detection && (!isRealFarm || detRev !== appliedRev)) {
+    const fromEdit = isRealFarm; // the farm was already real: this is a palm edit
     appliedRev = detRev;
     applyDetection(detection);
     const st = get();
     set({
       palmCount: PALMS.length,
       layoutRev: st.layoutRev + 1,
+      layoutFromEdit: fromEdit,
       palmValves: allOpen(),
       selPalm: null,
-      ...(st.built ? { buildId: st.buildId + 1 } : {}),
+      // the first real layout replays the grow-in; edits just swap the farm in place
+      ...(st.built && !fromEdit ? { buildId: st.buildId + 1 } : {}),
     });
   }
 }
