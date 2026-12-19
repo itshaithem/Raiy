@@ -56,6 +56,12 @@ hr.hl{height:1px;border:0;background:var(--gline);margin:14px 0}
 .hero .ar{font-family:var(--ar);font-size:clamp(20px,2.4vw,28px);color:var(--sand);opacity:.9;margin:12px 0 6px}
 .hero p{color:var(--muted);font-size:17px;margin:0 auto 26px;max-width:560px}
 .hero .btn{height:54px;padding:0 34px;font-size:17px}
+.herobtns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.vidmodal{position:fixed;inset:0;z-index:80;background:rgba(10,8,6,.82);backdrop-filter:blur(8px);display:grid;place-items:center;padding:24px}
+.vidbox{position:relative;width:min(1100px,100%);aspect-ratio:16/9;border-radius:20px;overflow:hidden;border:1px solid rgba(227,176,75,.38);box-shadow:0 12px 40px rgba(0,0,0,.45);background:#000}
+.vidbox iframe{width:100%;height:100%;border:0;display:block}
+.vidclose{position:absolute;top:10px;inset-inline-end:10px;z-index:1;width:40px;height:40px;border-radius:999px;border:1px solid rgba(233,216,180,.25);background:rgba(20,17,13,.8);color:var(--sand);font-size:18px;cursor:pointer}
+.vidclose:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .loc{position:absolute;bottom:28px;inset-inline-start:28px;font-size:13px;color:var(--muted)}
 .landing-fade .hero{opacity:0;transform:translateY(10px);transition:all .6s var(--ease)}
 #mapwrap{position:absolute;inset:0;overflow:hidden}

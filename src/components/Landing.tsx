@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { go, useApp, useT } from '../store';
 import { bus } from '../lib/bus';
 import { clamp, reducedMotion } from '../lib/util';
@@ -53,11 +54,20 @@ const PTS: [number, number, boolean, boolean, number][] = [];
     for (let lo = 51.5; lo <= 56.5; lo += 0.16) if (pip(lo, la, UAE)) PTS.push([la * D, lo * D, true, true, 0.8]);
 }
 
+export const VIDEO_ID = '91blfpu9BQs';
+
 export function Landing() {
   const t = useT();
   const screen = useApp(s => s.screen);
   const ref = useRef<HTMLCanvasElement>(null);
   const [fading, setFading] = useState(false);
+  const [video, setVideo] = useState(false);
+  useEffect(() => {
+    if (!video) return;
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && setVideo(false);
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, [video]);
   const ctl = useRef<{ run(): void; stop(): void; reset(): void } | null>(null);
 
   useEffect(() => {
@@ -218,10 +228,30 @@ export function Landing() {
         </h1>
         <div className="ar">{t('heroAlt')}</div>
         <p>{t('heroSub')}</p>
-        <button className="btn gold" onClick={find}>
-          {t('cta')}
-        </button>
+        <div className="herobtns">
+          <button className="btn gold" onClick={find}>
+            {t('cta')}
+          </button>
+          <button className="btn ghost" onClick={() => { stopDemo(); setVideo(true); }}>
+            ▶ {t('watchVideo')}
+          </button>
+        </div>
       </div>
+      {video && createPortal(
+        <div className="vidmodal" role="dialog" aria-modal="true" aria-label={t('watchVideo')} onClick={() => setVideo(false)}>
+          <div className="vidbox" onClick={e => e.stopPropagation()}>
+            <button className="vidclose" aria-label={t('closeVideo')} onClick={() => setVideo(false)} autoFocus>✕</button>
+            <iframe
+              src={`https://www.youtube-nocookie.com/embed/${VIDEO_ID}?rel=0`}
+              title="Raiy video"
+              allow="encrypted-media; picture-in-picture; fullscreen"
+              allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
+            />
+          </div>
+        </div>,
+        document.body,
+      )}
       <div className="loc num">24.0°N · 53.8°E · Al Dhafra, UAE</div>
     </section>
   );

@@ -6,7 +6,9 @@
 
 **From space to every single palm: smart irrigation and salinity care for the date palm farms of Al Dhafra, UAE.**
 
-### [▶ Try the live demo](https://raiy-rho.vercel.app)
+### [▶ Try the live demo](https://raiy-rho.vercel.app) · [🎬 Watch the video](https://youtu.be/91blfpu9BQs)
+
+[![Watch the Raiy video](https://img.youtube.com/vi/91blfpu9BQs/hqdefault.jpg)](https://youtu.be/91blfpu9BQs)
 
 `Satellite palm detection` · `3D digital twin` · `A valve at every palm` · `AI watering planner` · `English + العربية`
 
@@ -17,6 +19,17 @@
 ## 💧 The problem
 
 Date palms are the heart of Al Dhafra, but they grow on **scarce groundwater** and **salty soil**. Most farms still water by a fixed timer: every palm gets the same water at the same time, whatever the weather, the soil or the salt. Water is wasted, salt builds up around the roots, and leaks go unnoticed until the morning.
+
+<div align="center">
+
+| 💧 Water | 🚿 Over-watering | ⚡ Electricity | 🧂 Salt |
+|:---:|:---:|:---:|:---:|
+| **72%** | **2.5×** | **89%** | **up to 70%** |
+| of the world's fresh water is taken by farming | the water FAO advises, given by some UAE date farms | of irrigation energy goes to pumping groundwater | of a crop can be lost to salty soil in the worst-hit areas |
+
+</div>
+
+<sub>Sources: [FAO AQUASTAT 2024](https://www.fao.org/newsroom/detail/renewable-water-availability-per-person-plunges-7-percent-in-a-decade-as-global-scarcity-deepens--fao-data-shows/en) · Environment Agency Abu Dhabi study, preliminary results (2014) · [Nature Communications 2024](https://www.nature.com/articles/s41467-024-47383-5) · [FAO Global Status of Salt-Affected Soils 2024](https://sfcs.fao.org/newsroom/detail/fao-launches-first-major-global-assessment-of-salt-affected-soils-in-50-years/en)</sub>
 
 ## ✨ The idea
 
@@ -103,6 +116,23 @@ Every decision is explained in plain words (*"Soil dry 21% +20%"*, *"Salt: leach
 - *If 100 Liwa farms used Raiy:* **253 million litres of groundwater saved every year**
 
 ---
+
+## 🌱 The impact
+
+On the demo farm (528 palms, 3.38 ha), Raiy's plan for a 44 °C night uses **19,982 L**, about **30% less** than the old timer (about 28,500 L).
+
+<div align="center">
+
+| 💧 Water | ⚡ Electricity | 🧂 Soil | ⏱️ Time |
+|:---:|:---:|:---:|:---:|
+| **≈ 8,500 L saved every night** | **≈ 30% less pumping** | **Salt caught early** | **No more guessing** |
+| about **3 million litres a year** on one farm | the pump runs less, so the bill drops by roughly the same | a short flush washes it below the roots before palms suffer | the plan is ready by itself, in Arabic or English, on the phone |
+
+</div>
+
+Leaks are found the moment flow looks wrong and shown on the 3D farm, instead of the next morning. The first system will be installed on our family's date palm farm, and the farm will then appear live in Raiy.
+
+<sub>Figures come from the app's planner for the demo farm. The yearly figure assumes watering every night; real savings depend on the farm, the season and the water.</sub>
 
 ## 🛠️ The hardware
 
