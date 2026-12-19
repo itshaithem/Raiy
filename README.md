@@ -89,7 +89,7 @@ Turn on **Smart mode** and open **tonight's AI plan**. Raiy decides how much wat
 | 🚰 **Palm valves** | Skips palms that are switched off |
 | ⚙️ **Pump capacity** | Packs the runs into the cool night without overloading the pump |
 
-Every decision is explained in plain words (*"Soil dry 21% +20%"*, *"Salt: leaching 6.8 dS/m +24%"*). Pick a goal (**Save water**, **Balanced** or **Best yield**) and press **Apply plan**: tonight's runs land on the schedule.
+Before the plan appears, Raiy shows its thinking live: a progress ring and each step of its reasoning (soil, salt, weather, palm valves, pump, zone order, final plan, commands to the hardware). Every decision is explained in plain words (*"Soil dry 21% +20%"*, *"Salt: leaching 6.8 dS/m +24%"*). Pick a goal (**Save water**, **Balanced** or **Best yield**) and press **Apply plan**: tonight's runs land on the schedule.
 
 > **Result on the demo farm: about 30% less water than the manual schedule, every zone done by 02:00.**
 
@@ -139,7 +139,7 @@ npm run dev        # → http://localhost:5173
 npm run build      # production build
 ```
 
-Press **▶ Play demo** for the full 60-second story.
+Press **▶ Play demo** for the full story (about 80 seconds): from space to the farm, the 3D twin, valves, smart mode, the AI thinking through tonight's plan step by step, and the hardware taken apart in 3D.
 
 ## 🔌 Connect a real farm
 

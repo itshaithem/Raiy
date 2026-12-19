@@ -24,6 +24,8 @@ export const bus = {
   resetMap: null as null | (() => void),
   setNdvi: null as null | ((on: boolean) => void),
   resetMapView: null as null | (() => void),
+  /* 3D hardware lab (set while the Hardware page is open) */
+  hw: null as null | { device: (id: string) => void; explode: (on: boolean) => void; select: (id: string | null) => void },
 };
 
 export function flyTo(pos: Vec3, tgt: Vec3, dur = 1400) {

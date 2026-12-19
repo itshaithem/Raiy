@@ -23,8 +23,8 @@ export const FORECAST = { tMax: 44, tMin: 31, humidity: 28, windKmh: 12, et0: 9.
 const KC = 0.9; // date palm crop coefficient
 const SHADED_M2 = 3.2; // effective wetted / shaded area per palm (calibrated to the farm's smart week: ~37 L/palm/day)
 const EFFICIENCY = 0.9; // drip / bubbler efficiency
-const PALM_LPH = 32; // bubbler flow per palm (L/h)
-const PUMP_LPH = 7200; // pump capacity (L/h) → ~225 palms at once
+export const PALM_LPH = 32; // bubbler flow per palm (L/h)
+export const PUMP_LPH = 7200; // pump capacity (L/h) → ~225 palms at once
 const MOIST_TARGET = 30; // % volumetric
 const EC_THRESHOLD = 4; // dS/m: date palm yield starts dropping above this
 const NIGHT = [22, 30]; // 22:00 → 06:00 next day (hours, 24+ = after midnight)

@@ -2,6 +2,7 @@ import { Component, lazy, Suspense, useCallback, useEffect, useState, type React
 import { DEVICES } from '../hardware/devices';
 import { PARTS } from '../hardware/parts';
 import { useApp, useT } from '../store';
+import { bus } from '../lib/bus';
 
 // three.js scene for the lab loads only when the Hardware page is opened
 const Lab3D = lazy(() => import('../hardware/Lab3D'));
@@ -38,6 +39,20 @@ export function HardwareLab({ device, setDevice }: { device: string; setDevice: 
     setFlip(0);
   }, [device]);
   const onInteract = useCallback(() => setAuto(false), []);
+  // the demo drives the lab through the bus
+  useEffect(() => {
+    bus.hw = {
+      device: id => {
+        setDevice(id);
+        setAuto(true);
+      },
+      explode: setExplode,
+      select: setSel,
+    };
+    return () => {
+      bus.hw = null;
+    };
+  }, [setDevice]);
   const d = DEVICES.find(x => x.id === device)!;
   const parts = PARTS[device];
   const part = parts.find(p => p.id === sel);

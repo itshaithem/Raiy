@@ -1,11 +1,12 @@
 /* The 10-step, 60-second captioned demo (same story and timings as the prototype's playBtn handler). */
 import { flyTo, bus } from './lib/bus';
+import { THINK_MS } from './components/AiThinking';
 import { lineZ, PX, PZ } from './lib/layout';
 import { sleep } from './lib/util';
 import { locateLeak } from './lib/actions';
 import { acceptFlush, go, resetAll, setSmart, setValve, triggerLeak, useApp } from './store';
 
-export const DEMO_MS = 60000;
+export const DEMO_MS = 80000;
 let tok = 0;
 let t0 = 0;
 export const demoStart = () => t0;
@@ -13,7 +14,7 @@ export const demoStart = () => t0;
 export function stopDemo() {
   if (!useApp.getState().demo) return;
   tok++;
-  useApp.setState({ demo: false, caption: 0 });
+  useApp.setState({ demo: false, caption: 0, thinking: false });
 }
 
 const caption = (i: number) => useApp.setState({ caption: i });
@@ -73,8 +74,37 @@ export async function playDemo() {
     caption(9);
     useApp.setState({ toast: false });
     go('insights');
-    await w(7000);
+    await w(6000);
+    // the AI reasons through the farm, then the hardware it drives
     caption(10);
+    useApp.setState({ thinking: true });
+    await w(THINK_MS);
+    useApp.setState({ thinking: false });
+    go('hardware');
+    document.querySelector('#s-hardware .ins')?.scrollTo({ top: 0 });
+    caption(11);
+    await w(900);
+    bus.hw?.device('controller');
+    await w(1600);
+    bus.hw?.explode(true);
+    await w(1800);
+    bus.hw?.select('mcu');
+    await w(1600);
+    bus.hw?.select('relays');
+    await w(1600);
+    bus.hw?.device('palmValve');
+    await w(1200);
+    bus.hw?.explode(true);
+    await w(1200);
+    bus.hw?.select('coil');
+    await w(1800);
+    bus.hw?.device('pump');
+    await w(900);
+    bus.hw?.explode(true);
+    await w(1200);
+    bus.hw?.select('impeller');
+    await w(1600);
+    caption(12);
     await w(3500);
     stopDemo();
   } catch (e) {

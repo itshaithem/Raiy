@@ -14,6 +14,7 @@ import { Toast, Caption } from './components/Overlays';
 import { Banner } from './components/Banner';
 import { Hardware } from './components/Hardware';
 import { AiPlan } from './components/AiPlan';
+import { AiThinking } from './components/AiThinking';
 
 export default function App() {
   const screen = useApp(s => s.screen);
@@ -54,6 +55,7 @@ export default function App() {
       <Caption />
       <Banner />
       <AiPlan />
+      <AiThinking />
     </>
   );
 }

@@ -45,6 +45,8 @@ export interface AppState {
   aiGoal: 'save' | 'balanced' | 'yield';
   aiPlan: null | { zone: number; start: number; end: number; litres: number }[];
   demo: boolean;
+  /** the AI-thinking overlay (demo, before the Hardware page) */
+  thinking: boolean;
   caption: number;
   scanned: boolean;
   built: boolean;
@@ -91,6 +93,7 @@ const initial = (): Omit<AppState, Kept> => ({
   aiGoal: 'balanced',
   aiPlan: null,
   demo: false,
+  thinking: false,
   caption: 0,
   scanned: false,
   built: false,
