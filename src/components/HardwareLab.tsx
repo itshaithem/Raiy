@@ -76,7 +76,7 @@ export function HardwareLab({ device, setDevice }: { device: string; setDevice: 
         <div className="hw3d">
           {on && (
             <Guard fallback={<div className="hw3dmsg">{t('hw3dErr')}</div>}>
-              <Suspense fallback={<div className="hw3dmsg"><span className="spin" aria-hidden="true" />{t('loading3d')}</div>}>
+              <Suspense fallback={<div className="hw3dmsg"><span className="spin" aria-hidden="true" />{t('hw3dLoading')}</div>}>
                 <Lab3D device={device} explode={explode} flip={flip} auto={auto} reset={reset} sel={sel} lang={lang} onSelect={setSel} onInteract={onInteract} />
               </Suspense>
             </Guard>

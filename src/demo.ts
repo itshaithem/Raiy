@@ -78,6 +78,7 @@ export async function playDemo() {
     // the AI reasons through the farm, then the hardware it drives
     caption(10);
     useApp.setState({ thinking: true });
+    void import('./hardware/Lab3D'); // load the 3D hardware while the AI thinks
     await w(THINK_MS);
     useApp.setState({ thinking: false });
     go('hardware');
