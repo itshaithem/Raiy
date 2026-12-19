@@ -8,7 +8,7 @@
 
 ### [▶ Try the live demo](https://raiy-rho.vercel.app) · [🎬 Watch the video](https://youtu.be/91blfpu9BQs)
 
-[![Watch the Raiy video](https://img.youtube.com/vi/91blfpu9BQs/hqdefault.jpg)](https://youtu.be/91blfpu9BQs)
+[![Watch the Raiy video](https://img.youtube.com/vi/91blfpu9BQs/maxresdefault.jpg)](https://youtu.be/91blfpu9BQs)
 
 `Satellite palm detection` · `3D digital twin` · `A valve at every palm` · `AI watering planner` · `English + العربية`
 
