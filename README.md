@@ -155,7 +155,7 @@ We shared the live demo with date palm farmers, our family and university friend
 | 🚨 Leak detection and AI call | 2 |
 | 🧠 Smart mode / AI plan | 0 |
 
-**What we learned:** people went straight to the scan, the valves and the leak alert. Nobody picked smart mode, so the AI plan was not easy enough to find. We fixed that: the AI now plans the farm right when you press **Build my 3D farm** and shows its reasoning step by step, so every tester sees it.
+**What we learned:** people went straight to the scan, the valves and the leak alert. Nobody picked smart mode, so the AI plan was not easy enough to find. To make it impossible to miss, the AI now plans the farm right when you press **Build my 3D farm** and shows its reasoning step by step, so every tester sees it.
 
 <div align="center">
 
