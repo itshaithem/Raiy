@@ -104,6 +104,8 @@ Every decision is explained in plain words (*"Soil dry 21% +20%"*, *"Salt: leach
 
 ## 🛠️ The hardware
 
+**See every device in 3D.** Open **Hardware** and turn each device, flip it over, and press **Take apart**: the parts fly out with their names. Pick up any part and move it, or click it to learn what it does: the ESP32 brain, the relays, the valve diaphragm and spring, the pump impeller, the flow meter turbine (spinning), the soil sensors at 30, 60 and 90 cm.
+
 ![The field hardware](docs/hardware/all-hardware.png)
 
 | | Device | What it does | On this farm |
