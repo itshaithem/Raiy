@@ -1,19 +1,36 @@
 import { useEffect, useMemo, useState } from 'react';
 import { DATA } from '../data';
+import { detection } from '../lib/imagery';
+import { GROUND, LG, PALMS } from '../lib/layout';
 import { FORECAST, makePlan, PALM_LPH, PUMP_LPH } from '../lib/planner';
+import { skipThinking, THINK_MS } from '../lib/thinking';
 import { hhmm } from '../lib/water';
 import { fmt } from '../lib/util';
 import { useApp, useT } from '../store';
-
-/** how long the overlay reasons before the next screen opens */
-export const THINK_MS = 7600;
 
 interface Step {
   key: string;
   detail: string;
 }
 
-/** "Raiy AI is thinking": a progress ring and the planner's reasoning, step by step, from the farm's real numbers. */
+/** median distance from each palm to its nearest neighbour, in metres */
+function spacing(pts: { x: number; y: number }[]) {
+  if (pts.length < 2) return 0;
+  const d = pts.map((p, i) => {
+    let m = Infinity;
+    for (let j = 0; j < pts.length; j++) {
+      if (j === i) continue;
+      const dx = pts[j].x - p.x, dy = pts[j].y - p.y, q = dx * dx + dy * dy;
+      if (q < m) m = q;
+    }
+    return Math.sqrt(m);
+  });
+  d.sort((a, b) => a - b);
+  return d[Math.floor(d.length / 2)];
+}
+
+/** "Raiy AI is thinking": a progress ring and the reasoning from the satellite scan to tonight's plan,
+    step by step, using the real detection and the AI planner. */
 export function AiThinking() {
   const t = useT();
   const on = useApp(s => s.thinking);
@@ -25,24 +42,28 @@ export function AiThinking() {
     if (!on) return [];
     const s = useApp.getState();
     const plan = makePlan(s, 'balanced');
-    const zones = DATA.zones;
+    const det = detection;
+    const palms = det?.palms.length ?? s.palmCount;
+    const box = det?.box;
+    const w = box ? Math.round(box.x1 - box.x0) : 0, h = box ? Math.round(box.y1 - box.y0) : 0;
+    const area = det?.areaHa ?? DATA.farm.areaHa;
+    const sp = det ? spacing(det.palms) : 0;
+    const lineGap = GROUND ? LG / GROUND.metresToUnits : 0;
     const z = (id: number) => `${t('zone')} ${id}`;
-    const dry = zones.slice().sort((a, b) => a.moisture - b.moisture)[0];
-    const salty = zones.slice().sort((a, b) => b.ec - a.ec)[0];
-    const leach = plan.zones.find(p => p.zone === salty.id)?.reasons.find(r => r.key === 'rSalt')?.pct ?? 0;
-    const palms = s.palmCount;
-    const closed = s.palmValves.filter(v => v === false).length;
-    const order = plan.zones.slice().sort((a, b) => b.priority - a.priority).map(p => z(p.zone)).join(' → ');
+    const bad = DATA.zones.filter(x => x.status !== 'healthy');
+    const inZone = (id: number) => PALMS.filter(p => p.zone === id).length;
+    const healthyPct = Math.round((PALMS.filter(p => DATA.zones.find(x => x.id === p.zone)?.status === 'healthy').length / Math.max(1, PALMS.length)) * 100);
+    const leach = Math.max(0, ...plan.zones.map(p => p.reasons.find(r => r.key === 'rSalt')?.pct ?? 0));
     const atOnce = Math.floor(PUMP_LPH / PALM_LPH);
     return [
-      { key: 'th1', detail: `${z(dry.id)} ${dry.moisture}% · ${t('thTarget')} 30%` },
-      { key: 'th2', detail: `${z(salty.id)} ${salty.ec} dS/m > 4 → ${t('thLeach')} +${leach}%` },
-      { key: 'th3', detail: `${FORECAST.tMax}°C · ET₀ ${FORECAST.et0} mm → ${plan.needPerPalm.toFixed(0)} L / ${t('palm').toLowerCase()}` },
-      { key: 'th4', detail: `${fmt(palms)} ${t('thPalms')} · ${closed} ${t('thSkipped')}` },
-      { key: 'th5', detail: `${fmt(PUMP_LPH)} L/h = ${atOnce} ${t('thAtOnce')} · 22:00–06:00` },
-      { key: 'th6', detail: order },
-      { key: 'th7', detail: `${fmt(plan.totalLitres)} L · −${plan.savedPct}% · ${t('thDone')} ${hhmm(plan.finishAt)}` },
-      { key: 'th8', detail: `${t('thHw')} → 6 ${t('thLineV')} → ${fmt(palms)} ${t('thPalmV')}` },
+      { key: 'th1', detail: `${fmt(palms)} ${t('thPalms')} · ${area.toFixed(2)} ha${w ? ` · ${w} × ${h} m` : ''}` },
+      { key: 'th2', detail: `≈ ${sp.toFixed(1)} ${t('thApart')} · ${Math.round(palms / area)} ${t('thPerHa')}` },
+      { key: 'th3', detail: `6 ${t('thLines')}${lineGap ? ` · ${t('thEvery')} ${lineGap.toFixed(0)} m` : ''} · ${t('thMain')}` },
+      { key: 'th4', detail: `${healthyPct}% ${t('thHealthy')} · ${bad.map(x => `${z(x.id)} ${t(x.status)} (${inZone(x.id)})`).join(' · ')}` },
+      { key: 'th5', detail: `6 ${t('thLineV')} · ${fmt(palms)} ${t('thPalmV')} · 1 ${t('thPump')}` },
+      { key: 'th6', detail: `${FORECAST.tMax}°C · ET₀ ${FORECAST.et0} mm → ${plan.needPerPalm.toFixed(0)} L/${t('palm').toLowerCase()} · ${t('thSaltZ')} +${leach}%` },
+      { key: 'th7', detail: `${atOnce} ${t('thAtOnce')} · ${plan.zones.slice().sort((a, b) => b.priority - a.priority).map(p => z(p.zone)).join(' → ')}` },
+      { key: 'th8', detail: `${fmt(plan.totalLitres)} L · −${plan.savedPct}% · ${t('thDone')} ${hhmm(plan.finishAt)}` },
     ];
   }, [on, lang]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -94,6 +115,9 @@ export function AiThinking() {
             );
           })}
         </ol>
+        {!useApp.getState().demo && !done && (
+          <button className="btn ghost sm" style={{ marginTop: 8 }} onClick={skipThinking}>{t('thSkip')}</button>
+        )}
       </div>
     </div>
   );

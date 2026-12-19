@@ -1,6 +1,6 @@
 /* The 10-step, 60-second captioned demo (same story and timings as the prototype's playBtn handler). */
 import { flyTo, bus } from './lib/bus';
-import { THINK_MS } from './components/AiThinking';
+import { cancelThinking, startThinking } from './lib/thinking';
 import { lineZ, PX, PZ } from './lib/layout';
 import { sleep } from './lib/util';
 import { locateLeak } from './lib/actions';
@@ -14,7 +14,8 @@ export const demoStart = () => t0;
 export function stopDemo() {
   if (!useApp.getState().demo) return;
   tok++;
-  useApp.setState({ demo: false, caption: 0, thinking: false });
+  cancelThinking();
+  useApp.setState({ demo: false, caption: 0 });
 }
 
 const caption = (i: number) => useApp.setState({ caption: i });
@@ -45,10 +46,14 @@ export async function playDemo() {
     caption(3);
     bus.setNdvi?.(true);
     await w(3200);
+    // Raiy's AI reads the scan and plans the farm, then the 3D twin is built
     caption(4);
+    const ok = await startThinking();
+    if (!ok || my !== tok) throw 0;
+    caption(5);
     go('twin');
     await w(5600);
-    caption(5);
+    caption(6);
     go('control');
     await w(900);
     flyTo([PX - 44, 40, PZ - 24], [PX - 6, 0, 4], 1700);
@@ -59,28 +64,24 @@ export async function playDemo() {
     await w(1200);
     flyTo([PX - 10, 26, lineZ(1) - 34], [-10, 0, lineZ(1)], 2200);
     await w(5500);
-    caption(6);
+    caption(7);
     setSmart(true);
     flyTo([-56, 52, lineZ(4.5) + 80], [-6, 0, lineZ(4.5)], 1600);
     await w(5000);
-    caption(7);
+    caption(8);
     acceptFlush();
     await w(4200);
-    caption(8);
+    caption(9);
     triggerLeak();
     await w(2200);
     locateLeak();
     await w(5800);
-    caption(9);
+    caption(10);
     useApp.setState({ toast: false });
     go('insights');
-    await w(6000);
-    // the AI reasons through the farm, then the hardware it drives
-    caption(10);
-    useApp.setState({ thinking: true });
-    void import('./hardware/Lab3D'); // load the 3D hardware while the AI thinks
-    await w(THINK_MS);
-    useApp.setState({ thinking: false });
+    await w(5500);
+    void import('./hardware/Lab3D'); // warm the 3D hardware for the next step
+    await w(1500);
     go('hardware');
     document.querySelector('#s-hardware .ins')?.scrollTo({ top: 0 });
     caption(11);

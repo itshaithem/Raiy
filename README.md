@@ -53,6 +53,8 @@ Raiy opens on a glowing globe with the **United Arab Emirates** lit up. One tap 
 
 Press **Scan farm** and Raiy reads the satellite image itself. A scan line sweeps the farm and **each palm lights up the moment it is found**: 528 palms counted in real time. Only then does Raiy draw the farm boundary around them (**3.4 ha, 210 × 161 m**), followed by the irrigation lines, valves and zones.
 
+**The AI builds the farm from the scan.** Press **Build my 3D farm** and Raiy shows its thinking live, with a progress ring and each step of its reasoning: it reads the scan (528 palms, 3.38 ha), measures the palm spacing, maps the rows into irrigation lines, reads the health layer, places every valve, works out each palm's water and fits the runs to the pump. Tonight's plan lands on the schedule as the 3D twin opens.
+
 Switch on the **satellite health layer** to see which palms are healthy, stressed or at salt risk.
 
 **Your farm, your way.** Before building anything, switch on **Edit palms**: drag any palm to a new spot, double-click to plant a new one, or select one and press Delete to remove it. The boundary, lines, 3D twin, valves and AI plan all follow your layout, and it's remembered for next time. One tap on **Reset to detected** brings back what the satellite found.
@@ -89,7 +91,7 @@ Turn on **Smart mode** and open **tonight's AI plan**. Raiy decides how much wat
 | 🚰 **Palm valves** | Skips palms that are switched off |
 | ⚙️ **Pump capacity** | Packs the runs into the cool night without overloading the pump |
 
-Before the plan appears, Raiy shows its thinking live: a progress ring and each step of its reasoning (soil, salt, weather, palm valves, pump, zone order, final plan, commands to the hardware). Every decision is explained in plain words (*"Soil dry 21% +20%"*, *"Salt: leaching 6.8 dS/m +24%"*). Pick a goal (**Save water**, **Balanced** or **Best yield**) and press **Apply plan**: tonight's runs land on the schedule.
+Every decision is explained in plain words (*"Soil dry 21% +20%"*, *"Salt: leaching 6.8 dS/m +24%"*). Pick a goal (**Save water**, **Balanced** or **Best yield**) and press **Apply plan**: tonight's runs land on the schedule.
 
 > **Result on the demo farm: about 30% less water than the manual schedule, every zone done by 02:00.**
 
@@ -139,7 +141,7 @@ npm run dev        # → http://localhost:5173
 npm run build      # production build
 ```
 
-Press **▶ Play demo** for the full story (about 80 seconds): from space to the farm, the 3D twin, valves, smart mode, the AI thinking through tonight's plan step by step, and the hardware taken apart in 3D.
+Press **▶ Play demo** for the full story (about 80 seconds): from space to the farm, the 3D twin, valves, smart mode, the AI reading the scan and planning step by step, and the hardware taken apart in 3D.
 
 ## 🔌 Connect a real farm
 

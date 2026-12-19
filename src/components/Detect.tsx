@@ -4,6 +4,7 @@ import { clamp, easeInOutCubic, reducedMotion } from '../lib/util';
 import { bus } from '../lib/bus';
 import { addPalm, commitPalms, detection, detectionState, frameBox, imageryFailed, imageryProgress, LEVELS, movePalm, mppAt, onImagery, palmsEdited, removePalm, resetPalms, retryImagery, SZ } from '../lib/imagery';
 import { go, useApp, useT } from '../store';
+import { startThinking } from '../lib/thinking';
 import { stopDemo } from '../demo';
 
 /* Web Mercator offset (metres, x east / y south) of a place from the farm. */
@@ -758,7 +759,7 @@ export function Detect() {
             )}
             {edited && !editing && <div className="pvn" style={{ color: 'var(--gold)' }}>{t('editedNote')}</div>}
           </div>
-          <button className="btn gold" disabled={!done} onClick={() => { stopDemo(); setEditing(false); go('twin'); }}>
+          <button className="btn gold" disabled={!done} onClick={async () => { stopDemo(); setEditing(false); if (await startThinking()) go('twin'); }}>
             {t('build')}
           </button>
         </div>
